@@ -1,0 +1,17 @@
+.DS_Store
+.idea/
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+/backend/db.sqlite3
+/backend/staticfiles/
+/backend/media/
+
+# Frontend ignores live in frontend/.gitignore
