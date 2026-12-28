@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+
+/* Fonts from the Figma board, served from the app itself. */
+@import '@fontsource-variable/dm-sans/opsz.css';
+@import '@fontsource/space-grotesk/700.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+/* The app is always dark, so `dark:` styles must not follow the system setting. */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: dark;
+  --background: #121210;
+  --foreground: #f2f0e9;
+  --card: #1a1a17;
+  --card-foreground: #f2f0e9;
+  --popover: #1a1a17;
+  --popover-foreground: #f2f0e9;
+  --primary: #a67c24;
+  --primary-foreground: #121210;
+  --secondary: #1a1a17;
+  --secondary-foreground: #f2f0e9;
+  --muted: #1a1a17;
+  --muted-foreground: #9e9b90;
+  --accent: #23231f;
+  --accent-foreground: #f2f0e9;
+  --destructive: #e5675a;
+  --border: #2e2d26;
+  --input: #2e2d26;
+  --ring: #c9a24b;
+  --link: #c9a24b;
+  --bar: #161613;
+  --chip: #2e2819;
+  --soft-foreground: #c8c5ba;
+  --radius: 0.25rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-link: var(--link);
+  --color-bar: var(--bar);
+  --color-chip: var(--chip);
+  --color-soft-foreground: var(--soft-foreground);
+  --font-sans: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* A finger needs about 44px: grows what can be tapped without changing what is drawn. */
+@utility tap-area {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
+  }
+}

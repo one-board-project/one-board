@@ -1,0 +1,35 @@
+<script setup lang="ts">
+import CourseTag from '@/components/auth/CourseTag.vue'
+
+import UserMenu from './UserMenu.vue'
+
+/** Account screens show the course tag and no account menu, as on the Figma board. */
+defineProps<{ accountScreen?: boolean }>()
+</script>
+
+<template>
+  <header
+    class="flex h-15 shrink-0 items-center justify-between border-b bg-bar px-4 sm:h-17 sm:px-8"
+  >
+    <div class="flex items-center gap-[7px] sm:gap-3">
+      <span
+        aria-hidden="true"
+        class="flex size-[21px] flex-col items-center justify-center gap-0.5 rounded-[2px] bg-link sm:size-[25px]"
+      >
+        <span v-for="rule in 3" :key="rule" class="h-0.5 w-[11px] bg-background" />
+      </span>
+      <span
+        class="font-display text-[17px] leading-[21px] font-bold tracking-[-0.65px] sm:text-[25px] sm:leading-8"
+      >
+        ONEBOARD
+      </span>
+      <CourseTag
+        v-if="accountScreen"
+        class="self-center text-[9px] leading-[11px] sm:text-[11px] sm:leading-[14px]"
+      >
+        CSC315
+      </CourseTag>
+    </div>
+    <UserMenu v-if="!accountScreen" />
+  </header>
+</template>
