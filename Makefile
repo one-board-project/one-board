@@ -5,6 +5,7 @@ PY := .venv/bin/python
 setup:
 	cd backend && python3 -m venv .venv && $(PY) -m pip install -r requirements/dev.txt
 	cd backend && { [ -f .env ] || cp .env.example .env; }
+	psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = 'one_board'" | grep -q 1 || createdb one_board
 	cd backend && $(PY) manage.py migrate
 	cd frontend && npm install
 
