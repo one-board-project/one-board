@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 from django.utils import timezone
@@ -68,3 +69,35 @@ class User(AbstractBaseUser, PermissionsMixin):
             pseudonym = generate_pseudonym()
             if not cls.objects.filter(pseudonym=pseudonym).exists():
                 return pseudonym
+
+
+class SocialIdentity(models.Model):
+    """Links an external OAuth identity to a OneBoard account."""
+
+    class Provider(models.TextChoices):
+        GOOGLE = "google", "Google"
+        GITHUB = "github", "GitHub"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="social_identities",
+    )
+    provider = models.CharField(max_length=20, choices=Provider.choices)
+    subject = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "subject"],
+                name="unique_social_provider_subject",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "provider"],
+                name="unique_social_user_provider",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.provider}:{self.subject}"

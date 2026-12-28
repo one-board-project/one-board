@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.users",
     # External
     "rest_framework",
+    "rest_framework.authtoken",
 ]
 
 MIDDLEWARE = [
@@ -131,6 +132,9 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # Endpoints require login unless a view opts out.
 
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.TokenAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
 }
 
