@@ -9,7 +9,8 @@ export default defineConfig({
   plugins: [vue(), vueDevTools()],
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:8000',
+      // Keep the browser's Host header so Django's CSRF origin check passes.
+      '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
     },
   },
   resolve: {
