@@ -20,6 +20,14 @@ class NewBoardSerializer(serializers.ModelSerializer):
         fields = ["course_code", "topic"]
 
 
+class JoinBoardSerializer(serializers.Serializer):
+    token = serializers.CharField()
+
+    def validate_token(self, token):
+        """Tokens are lowercase, but a link may be typed in capitals."""
+        return token.lower()
+
+
 class ActiveBoardSerializer(serializers.ModelSerializer):
     people_count = serializers.SerializerMethodField()
     link = serializers.SerializerMethodField()

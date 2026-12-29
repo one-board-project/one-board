@@ -1,11 +1,19 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.decorators import api_view
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
 from .models import Board
 from .permissions import HasVerifiedEmail
-from .serializers import ActiveBoardSerializer, NewBoardSerializer, PastBoardSerializer
+from .serializers import (
+    ActiveBoardSerializer,
+    JoinBoardSerializer,
+    NewBoardSerializer,
+    PastBoardSerializer,
+)
 
 
 class BoardsView(APIView):
@@ -35,3 +43,21 @@ class BoardsView(APIView):
         new_board.is_valid(raise_exception=True)
         board = services.create_board(request.user, **new_board.validated_data)
         return Response(ActiveBoardSerializer(board).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+def join_board(request):
+    link = JoinBoardSerializer(data=request.data)
+    link.is_valid(raise_exception=True)
+    board = services.join_board(request.user, link.validated_data["token"])
+    return Response(ActiveBoardSerializer(board).data)
+
+
+@api_view(["POST"])
+def end_board(request, board_id):
+    # To anyone who has not joined, the board does not exist.
+    board = get_object_or_404(Board, pk=board_id, memberships__user=request.user)
+    if board.creator_id != request.user.id:
+        raise PermissionDenied("Only the creator can end this board.")
+    board.end()
+    return Response(PastBoardSerializer(board).data)

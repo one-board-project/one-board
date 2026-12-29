@@ -2,29 +2,15 @@ from datetime import UTC, datetime
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.boards.models import Board, BoardMembership
-from apps.users.models import User
+
+from .helpers import client_for, make_user
 
 pytestmark = pytest.mark.django_db
 
 NEW_BOARD = {"course_code": "CSC315", "topic": "Data link layer"}
-
-
-def make_user(name, verified=True):
-    return User.objects.create_user(
-        f"{name}@example.com",
-        f"{name.title()} Private",
-        email_verified_at=timezone.now() if verified else None,
-    )
-
-
-def client_for(user):
-    client = APIClient()
-    client.force_authenticate(user)
-    return client
 
 
 @pytest.fixture
