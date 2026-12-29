@@ -89,6 +89,7 @@ def fetch_github_profile(code: str, redirect_uri: str) -> GitHubProfile:
         access_token = payload.get("access_token")
         if not isinstance(access_token, str) or not access_token.strip():
             raise GitHubOAuthError("GitHub token exchange failed.")
+        access_token = access_token.strip()
 
         headers = {
             "Authorization": f"Bearer {access_token}",
@@ -119,8 +120,9 @@ def fetch_github_profile(code: str, redirect_uri: str) -> GitHubProfile:
         if primary_email is None:
             raise GitHubOAuthError("No verified primary email is available from GitHub.")
 
+        full_name = (user.get("name") or "").strip() or (user.get("login") or "").strip()
         return GitHubProfile(
             subject=str(user["id"]),
             email=primary_email,
-            full_name=(user.get("name") or user.get("login") or "").strip(),
+            full_name=full_name,
         )

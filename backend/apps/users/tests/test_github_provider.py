@@ -31,11 +31,15 @@ def install_transport(monkeypatch, handler):
 
 
 def base_handler(requests, *, user=None, emails=None, token_payload=None):
-    user_payload = user or {
-        "id": 12345,
-        "login": "octocat",
-        "name": "  Ada Lovelace  ",
-    }
+    user_payload = (
+        user
+        if user is not None
+        else {
+            "id": 12345,
+            "login": "octocat",
+            "name": "  Ada Lovelace  ",
+        }
+    )
     email_payload = (
         emails
         if emails is not None
@@ -103,9 +107,10 @@ def test_fetch_github_profile_success(monkeypatch):
 
 
 @pytest.mark.usefixtures("github_settings")
-def test_fetch_github_profile_falls_back_to_login(monkeypatch):
+@pytest.mark.parametrize("name", [None, "", "   "])
+def test_fetch_github_profile_falls_back_to_login(monkeypatch, name):
     requests = []
-    user = {"id": 987654, "login": "octocat", "name": None}
+    user = {"id": 987654, "login": "octocat", "name": name}
     install_transport(monkeypatch, base_handler(requests, user=user))
 
     profile = github.fetch_github_profile("oauth-code", "https://example.com/callback")
@@ -113,6 +118,37 @@ def test_fetch_github_profile_falls_back_to_login(monkeypatch):
     assert profile.subject == "987654"
     assert profile.full_name == "octocat"
     assert profile.email == PRIMARY_EMAIL
+
+
+@pytest.mark.usefixtures("github_settings")
+def test_fetch_github_profile_strips_access_token(monkeypatch):
+    requests = []
+    token_payload = {"access_token": f"  {ACCESS_TOKEN}  "}
+    install_transport(monkeypatch, base_handler(requests, token_payload=token_payload))
+
+    github.fetch_github_profile("oauth-code", "https://example.com/callback")
+
+    for request in requests[1:]:
+        assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
+
+
+@pytest.mark.usefixtures("github_settings")
+@pytest.mark.parametrize(
+    ("user", "emails"),
+    [
+        ([], [{"email": PRIMARY_EMAIL, "primary": True, "verified": True}]),
+        ({"login": "octocat"}, [{"email": PRIMARY_EMAIL, "primary": True, "verified": True}]),
+        ({"id": 1, "login": "octocat"}, {"email": PRIMARY_EMAIL}),
+    ],
+)
+def test_fetch_github_profile_rejects_malformed_payloads(monkeypatch, user, emails):
+    requests = []
+    install_transport(monkeypatch, base_handler(requests, user=user, emails=emails))
+
+    with pytest.raises(github.GitHubOAuthError) as excinfo:
+        github.fetch_github_profile("oauth-code", "https://example.com/callback")
+
+    assert_error_is_sanitized(excinfo.value)
 
 
 @pytest.mark.usefixtures("github_settings")
