@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import dotGrid from '@/assets/figma/dot-grid.svg'
 import ActiveBoardCard from '@/components/home/ActiveBoardCard.vue'
 import BoardReadyDialog from '@/components/home/BoardReadyDialog.vue'
+import CreateBoardButton from '@/components/home/CreateBoardButton.vue'
 import CreateBoardDialog from '@/components/home/CreateBoardDialog.vue'
 import HomeBackdrop from '@/components/home/HomeBackdrop.vue'
 import HomeCard from '@/components/home/HomeCard.vue'
@@ -12,11 +14,12 @@ import JoinCard from '@/components/home/JoinCard.vue'
 import PastBoards from '@/components/home/PastBoards.vue'
 import SecondaryButton from '@/components/home/SecondaryButton.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
-import { Button } from '@/components/ui/button'
 import { boardService, type ActiveBoard, type PastBoard } from '@/services/boards'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const firstName = computed(() => auth.user?.fullName.trim().split(/\s+/)[0] ?? '')
 
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -41,7 +44,13 @@ async function load() {
     status.value = 'error'
   }
 }
-onMounted(load)
+onMounted(async () => {
+  await load()
+  // The Create button on other pages leads here with `?create=true`.
+  if (!route.query.create) return
+  if (idle.value) createOpen.value = true
+  await router.replace({ query: { ...route.query, create: undefined } })
+})
 
 function onCreated(board: ActiveBoard) {
   activeBoard.value = board
@@ -55,7 +64,7 @@ function onJoined(board: ActiveBoard) {
 }
 
 /** The board page (#8) does not exist yet. When it does, use `router.push` here instead. */
-function openBoard(board: ActiveBoard | PastBoard) {
+function openBoard(board: ActiveBoard) {
   readyOpen.value = false
   showNotice(`${board.courseCode} ${board.topic} will open once the board page is built.`)
 }
@@ -75,14 +84,7 @@ onBeforeUnmount(() => window.clearTimeout(noticeTimer))
   <div class="flex min-h-dvh flex-col">
     <AppHeader>
       <template #actions>
-        <Button
-          v-if="idle"
-          class="h-[38px] rounded-[3px] font-display text-[13px] font-bold tracking-[0.2px] uppercase tap-area"
-          aria-label="Create a study board"
-          @click="createOpen = true"
-        >
-          <span>Create<span class="max-sm:hidden"> a study board</span></span>
-        </Button>
+        <CreateBoardButton v-if="idle" @click="createOpen = true" />
       </template>
     </AppHeader>
 
@@ -121,7 +123,6 @@ onBeforeUnmount(() => window.clearTimeout(noticeTimer))
         v-if="pastBoards.length > 0"
         :boards="pastBoards"
         class="mx-auto w-full max-w-[1440px] px-[clamp(16px,6vw,86px)] pt-6 pb-16"
-        @open="openBoard"
       />
     </main>
 

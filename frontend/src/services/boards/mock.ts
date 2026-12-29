@@ -1,5 +1,6 @@
 import { ApiError } from '@/services/api'
 
+import { processScheduling } from './mockPastBoard'
 import type { ActiveBoard, BoardService, PastBoard } from './types'
 
 /**
@@ -9,7 +10,7 @@ import type { ActiveBoard, BoardService, PastBoard } from './types'
  * To see the homepage in another state, add one of these to the address:
  *   /?mock=first-visit   no past boards
  *   /?mock=active        already on a board
- *   /?mock=error         the boards cannot be loaded
+ *   /?mock=error         the boards cannot be loaded (this one also works on a past board)
  */
 const pastBoards: PastBoard[] = [
   {
@@ -62,6 +63,15 @@ export const mockBoardService: BoardService = {
       activeBoard: currentBoard(),
       pastBoards: mockState() === 'first-visit' ? [] : pastBoards,
     }
+  },
+
+  async getPastBoard(id) {
+    if (mockState() === 'error') throw new ApiError(503, 'The mock is pretending to be offline.')
+    const board = pastBoards.find((item) => item.id === id)
+    if (!board) throw new ApiError(404, 'You have no past board with this address.')
+    // Only Process scheduling (b1) has content. The others show the empty state.
+    if (id === 'b1') return { ...board, ...processScheduling }
+    return { ...board, peopleCount: 1, notes: [], questions: [] }
   },
 
   async createBoard({ courseCode, topic }) {

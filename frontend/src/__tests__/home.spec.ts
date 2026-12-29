@@ -100,6 +100,16 @@ describe('homepage', () => {
     expect(wrapper.text()).toContain('Your active board')
   })
 
+  it('links each past board to its read-only page', async () => {
+    const wrapper = await visitHome()
+    expect(wrapper.findAll('main ul a').map((link) => link.attributes('href'))).toEqual([
+      '/past-boards/b1',
+      '/past-boards/b2',
+      '/past-boards/b3',
+      '/past-boards/b4',
+    ])
+  })
+
   it('hides past boards on a first visit', async () => {
     vi.spyOn(boardService, 'getHome').mockResolvedValue({ activeBoard: null, pastBoards: [] })
     const wrapper = await visitHome()
