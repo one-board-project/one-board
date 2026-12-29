@@ -118,7 +118,19 @@ describe('past board', () => {
 
     await wrapper.get('[aria-label="Expand your note"]').trigger('click')
     await flushPromises()
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Ready queue')
+    const own = document.querySelector('[role="dialog"]')
+    expect(own?.textContent).toContain('Your note')
+    expect(own?.textContent).toContain('Ready queue')
+    // Read-only: the Close button is the only control, without formatting buttons.
+    expect(own?.querySelectorAll('button')).toHaveLength(1)
+
+    own?.querySelector('button')?.click()
+    await flushPromises()
+    await wrapper.get('[aria-label="Expand the note by rust_heron16"]').trigger('click')
+    await flushPromises()
+    const other = document.querySelector('[role="dialog"]')
+    expect(other?.textContent).toContain('@rust_heron16')
+    expect(other?.textContent).toMatch(/Upvotes:\s*6/)
   })
 
   it('gives every note its own place on the canvas', () => {
