@@ -12,6 +12,7 @@ async function notConnected(): Promise<never> {
 /** A production build never falls back to the mock. */
 const unconnectedBoardService: BoardService = {
   getHome: notConnected,
+  getPastBoard: notConnected,
   createBoard: notConnected,
   joinBoard: notConnected,
 }
