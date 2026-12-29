@@ -30,6 +30,10 @@ defineProps<{ accountScreen?: boolean }>()
         CSC315
       </CourseTag>
     </div>
-    <UserMenu v-if="!accountScreen" />
+    <div v-if="!accountScreen" class="flex items-center gap-3 sm:gap-4">
+      <!-- Buttons that belong to one page, such as Create on the homepage. -->
+      <slot name="actions" />
+      <UserMenu />
+    </div>
   </header>
 </template>
