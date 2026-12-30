@@ -55,6 +55,12 @@ export const apiAuthService: AuthService = {
     }
   },
 
+  async signIn({ email, password }) {
+    return startSession(
+      await apiPost<SessionResponse>('/auth/login/', { email, password }, { auth: false }),
+    )
+  },
+
   async signUp({ fullName, email, password }) {
     try {
       return startSession(
@@ -86,7 +92,6 @@ export const apiAuthService: AuthService = {
     }
   },
 
-  signIn: notConnected,
   signInWithProvider: notConnected,
   requestPasswordReset: notConnected,
   resetPassword: notConnected,

@@ -44,7 +44,7 @@ const heading = computed(() =>
         label="Email"
         type="email"
         autocomplete="email"
-        placeholder="you@university.edu"
+        placeholder="john.doe@gmail.com"
       />
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <PrimaryButton :pending="pending">Send reset link</PrimaryButton>

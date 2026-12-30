@@ -20,7 +20,7 @@ function showError(event: Event) {
 
   if (validity.valueMissing) error.value = `${props.label} is required.`
   else if (validity.typeMismatch)
-    error.value = 'Enter a full email address, like you@university.edu.'
+    error.value = 'Enter a full email address, like john.doe@gmail.com.'
   else if (validity.tooShort) error.value = `Use at least ${input.minLength} characters.`
   else error.value = input.validationMessage
 

@@ -57,6 +57,30 @@ describe('auth service', () => {
     expect(authTokens.get()).toBeNull()
   })
 
+  it('signs in with email and password and keeps the tokens', async () => {
+    reply(200, { ...tokens, user: apiUser })
+
+    const credentials = { email: account.email, password: account.password }
+    expect(await apiAuthService.signIn(credentials)).toEqual(user)
+    const [url, init] = fetchMock.mock.lastCall ?? []
+    expect(url).toBe('/api/auth/login/')
+    expect(JSON.parse(String(init?.body))).toEqual(credentials)
+    expect(authTokens.get()).toEqual(tokens)
+  })
+
+  it('does not start a session or try to renew one when the password is wrong', async () => {
+    // Left over from an earlier session: it must not be sent, nor trigger a renewal.
+    authTokens.set(tokens)
+    reply(401, { detail: 'Email or password is incorrect.' })
+
+    await expect(apiAuthService.signIn(account)).rejects.toMatchObject({
+      status: 401,
+      message: 'Email or password is incorrect.',
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(new Headers(fetchMock.mock.lastCall?.[1]?.headers).has('Authorization')).toBe(false)
+  })
+
   it('exchanges a Google ID token for a session', async () => {
     reply(200, { ...tokens, user: apiUser })
 

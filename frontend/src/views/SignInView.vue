@@ -30,7 +30,7 @@ const form = reactive({ email: '', password: '' })
         label="Email"
         type="email"
         autocomplete="email"
-        placeholder="you@university.edu"
+        placeholder="john.doe@gmail.com"
       />
       <FormField
         v-model="form.password"
