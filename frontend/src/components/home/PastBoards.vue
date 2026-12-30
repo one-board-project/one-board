@@ -1,17 +1,8 @@
 <script setup lang="ts">
+import { formatDate } from '@/lib/formatDate'
 import type { PastBoard } from '@/services/boards'
 
 defineProps<{ boards: PastBoard[] }>()
-defineEmits<{ open: [board: PastBoard] }>()
-
-/** "2026-12-19" becomes "19 Dec". */
-function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  })
-}
 </script>
 
 <template>
@@ -21,10 +12,9 @@ function formatDate(date: string) {
     </h2>
     <ul>
       <li v-for="board in boards" :key="board.id" class="border-t">
-        <button
-          type="button"
-          class="grid min-h-14 w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-0.5 py-3 text-left hover:bg-accent sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:gap-x-0 sm:py-2"
-          @click="$emit('open', board)"
+        <RouterLink
+          :to="{ name: 'past-board', params: { id: board.id } }"
+          class="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-0.5 py-3 text-left hover:bg-accent sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:gap-x-0 sm:py-2"
         >
           <span
             class="col-span-full pr-2 font-mono text-sm font-medium wrap-anywhere text-link sm:col-span-1"
@@ -35,7 +25,7 @@ function formatDate(date: string) {
           <span class="font-mono text-sm whitespace-nowrap text-muted-foreground sm:pl-4">
             {{ board.status === 'left' ? 'Left' : 'Ended' }} {{ formatDate(board.date) }}
           </span>
-        </button>
+        </RouterLink>
       </li>
     </ul>
   </section>
