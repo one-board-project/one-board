@@ -1,18 +1,34 @@
-from rest_framework.authtoken.models import Token
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User
 
 
-def issue_token(user: User) -> str:
-    """Return the user's API token, creating it on first use.
+class InvalidRefreshToken(Exception):
+    pass
 
-    Keep token creation and revocation behind these helpers so the auth
-    backend can be replaced without changing views.
+
+def issue_tokens(user: User) -> dict[str, str]:
+    """Return a new access/refresh JWT pair for the user.
+
+    Keep token creation behind this helper so views do not depend on the
+    underlying JWT implementation.
     """
-    token, _ = Token.objects.get_or_create(user=user)
-    return token.key
+    refresh = RefreshToken.for_user(user)
+    return {
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
+    }
 
 
-def revoke_token(user: User) -> None:
-    """Invalidate all API tokens for the user."""
-    Token.objects.filter(user=user).delete()
+def revoke_refresh_token(raw_token: str, *, user_id: int | None = None) -> None:
+    """Blacklist a refresh token, optionally requiring it belongs to user_id."""
+    try:
+        refresh = RefreshToken(raw_token)
+    except TokenError as exc:
+        raise InvalidRefreshToken("Invalid or expired refresh token.") from exc
+
+    if user_id is not None and str(refresh.get("user_id")) != str(user_id):
+        raise InvalidRefreshToken("Invalid or expired refresh token.")
+
+    refresh.blacklist()

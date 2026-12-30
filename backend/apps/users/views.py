@@ -13,19 +13,20 @@ from .serializers import (
     GitHubAuthSerializer,
     GoogleAuthSerializer,
     LoginSerializer,
+    LogoutSerializer,
     PrivateUserSerializer,
     RegisterSerializer,
 )
 from .social_auth import SocialAccountInactive, SocialAuthError, get_or_create_social_user
-from .tokens import issue_token, revoke_token
+from .tokens import InvalidRefreshToken, issue_tokens, revoke_refresh_token
 
 INVALID_CREDENTIALS = "Email or password is incorrect."
 
 
-def _token_response(user, status_code=status.HTTP_200_OK):
+def _auth_response(user, status_code=status.HTTP_200_OK):
     return Response(
         {
-            "token": issue_token(user),
+            **issue_tokens(user),
             "user": PrivateUserSerializer(user).data,
         },
         status=status_code,
@@ -39,7 +40,15 @@ def me(request):
 
 @api_view(["POST"])
 def logout(request):
-    revoke_token(request.user)
+    serializer = LogoutSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        revoke_refresh_token(
+            serializer.validated_data["refresh"],
+            user_id=request.user.id,
+        )
+    except InvalidRefreshToken as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -67,7 +76,7 @@ def register(request):
             {"email": ["An account with this email already exists."]},
             status=status.HTTP_409_CONFLICT,
         )
-    return _token_response(user, status.HTTP_201_CREATED)
+    return _auth_response(user, status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])
@@ -79,7 +88,7 @@ def login(request):
     user = authenticate(request=request, email=data["email"], password=data["password"])
     if user is None:
         return Response({"detail": INVALID_CREDENTIALS}, status=status.HTTP_401_UNAUTHORIZED)
-    return _token_response(user)
+    return _auth_response(user)
 
 
 @api_view(["POST"])
@@ -109,7 +118,7 @@ def google_auth(request):
     except SocialAuthError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
 
-    return _token_response(user)
+    return _auth_response(user)
 
 
 def _github_configured() -> bool:
@@ -147,4 +156,4 @@ def github_auth(request):
     except SocialAuthError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
 
-    return _token_response(user)
+    return _auth_response(user)

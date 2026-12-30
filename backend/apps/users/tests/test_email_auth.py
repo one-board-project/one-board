@@ -1,6 +1,5 @@
 import pytest
 from django.urls import reverse
-from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from apps.users.models import User
@@ -20,14 +19,15 @@ def register_payload(**overrides):
     return payload
 
 
-def test_register_creates_user_and_returns_token_and_private_profile():
+def test_register_creates_user_and_returns_tokens_and_private_profile():
     client = APIClient()
 
     response = client.post(reverse("auth-register"), register_payload(), format="json")
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"token", "user"}
+    assert set(body) == {"access", "refresh", "user"}
+    assert body["access"] and body["refresh"]
     user = User.objects.get(email="ada@example.com")
     assert user.check_password(PASSWORD)
     assert body["user"] == {
@@ -37,15 +37,14 @@ def test_register_creates_user_and_returns_token_and_private_profile():
         "email": "ada@example.com",
     }
     assert "password" not in body["user"]
-    assert Token.objects.filter(user=user, key=body["token"]).exists()
 
 
-def test_registered_user_can_use_returned_token():
+def test_registered_user_can_use_returned_access_token():
     client = APIClient()
     response = client.post(reverse("auth-register"), register_payload(), format="json")
-    token = response.json()["token"]
+    access = response.json()["access"]
 
-    response = client.get(reverse("auth-me"), HTTP_AUTHORIZATION=f"Token {token}")
+    response = client.get(reverse("auth-me"), HTTP_AUTHORIZATION=f"Bearer {access}")
 
     assert response.status_code == 200
     assert response.json()["email"] == "ada@example.com"
@@ -87,7 +86,7 @@ def test_register_requires_all_fields():
     assert not User.objects.exists()
 
 
-def test_login_returns_token_and_profile_with_case_insensitive_email():
+def test_login_returns_tokens_and_profile_with_case_insensitive_email():
     user = User.objects.create_user("ada@example.com", "Ada Obi", PASSWORD)
     client = APIClient()
 
@@ -99,6 +98,8 @@ def test_login_returns_token_and_profile_with_case_insensitive_email():
 
     assert response.status_code == 200
     body = response.json()
+    assert set(body) == {"access", "refresh", "user"}
+    assert body["access"] and body["refresh"]
     assert body["user"] == {
         "id": user.id,
         "pseudonym": user.pseudonym,
@@ -106,7 +107,13 @@ def test_login_returns_token_and_profile_with_case_insensitive_email():
         "email": "ada@example.com",
     }
     assert "password" not in body["user"]
-    assert Token.objects.filter(user=user, key=body["token"]).exists()
+    assert (
+        client.get(
+            reverse("auth-me"),
+            HTTP_AUTHORIZATION=f"Bearer {body['access']}",
+        ).status_code
+        == 200
+    )
 
 
 def test_login_rejects_wrong_password_and_unknown_email_identically():

@@ -3,12 +3,24 @@
 All endpoints are under `/api/auth/`. Authenticated requests send:
 
 ```http
-Authorization: Token <token>
+Authorization: Bearer <access>
 ```
 
-`token` is the opaque token returned by register, login, Google, or GitHub auth.
-Keep token creation/revocation behind `apps.users.tokens` so the auth backend can
-be swapped for JWT later without changing views.
+Authentication uses JWT access/refresh tokens via `djangorestframework-simplejwt`.
+Register, login, Google, and GitHub auth return:
+
+```json
+{
+  "access": "<short-lived access token>",
+  "refresh": "<refresh token>",
+  "user": { ... }
+}
+```
+
+Access tokens expire after **15 minutes** and refresh tokens after **7 days**.
+Refresh tokens rotate on use; the old refresh token is blacklisted after rotation.
+Keep token creation/revocation behind `apps.users.tokens` so views do not depend
+on JWT internals.
 
 ## User object
 
@@ -49,7 +61,7 @@ Request:
 }
 ```
 
-- `201`: `{ "token": "...", "user": { ... } }`
+- `201`: `{ "access": "...", "refresh": "...", "user": { ... } }`
 - `400`: field validation errors (including weak password)
 - `409`: `{ "email": ["An account with this email already exists."] }`
 
@@ -67,7 +79,7 @@ Request:
 }
 ```
 
-- `200`: `{ "token": "...", "user": { ... } }`
+- `200`: `{ "access": "...", "refresh": "...", "user": { ... } }`
 - `400`: missing/invalid field format
 - `401`: `{ "detail": "Email or password is incorrect." }`
 
@@ -87,7 +99,7 @@ Request:
 The backend verifies the token's signature, issuer, expiry, and audience against
 `GOOGLE_CLIENT_ID`, then requires `email_verified: true`.
 
-- `200`: `{ "token": "...", "user": { ... } }`
+- `200`: `{ "access": "...", "refresh": "...", "user": { ... } }`
 - `400`: missing/invalid request field
 - `401`: invalid token, unverified email, or inactive account
 - `409`: verified email already linked to a different Google identity
@@ -108,21 +120,46 @@ The backend exchanges the code using `GITHUB_CLIENT_ID` and
 `GITHUB_CLIENT_SECRET`, fetches the GitHub user and emails, and requires a
 verified primary email.
 
-- `200`: `{ "token": "...", "user": { ... } }`
+- `200`: `{ "access": "...", "refresh": "...", "user": { ... } }`
 - `400`: missing/invalid request field
 - `401`: provider exchange failure, missing verified primary email, or inactive account
 - `409`: verified email already linked to a different GitHub identity
 - `503`: GitHub OAuth is not configured
 
+### `POST /api/auth/token/refresh/` — public
+
+Request:
+
+```json
+{
+  "refresh": "<refresh token>"
+}
+```
+
+- `200`: `{ "access": "...", "refresh": "..." }`
+  - The refresh token is rotated: the old refresh token is blacklisted and a new
+    refresh token is returned.
+- `400` / `401`: missing, invalid, expired, or blacklisted refresh token
+
 ### `GET /api/auth/me/` — authenticated
 
-Returns `200` with the signed-in user's private object. Missing/invalid tokens
-return `401`.
+Returns `200` with the signed-in user's private object. Missing/invalid access
+tokens return `401`.
 
 ### `POST /api/auth/logout/` — authenticated
 
-Revokes the user's token and returns `204`. Subsequent requests with that token
-return `401`.
+Request:
+
+```json
+{
+  "refresh": "<refresh token to revoke>"
+}
+```
+
+Blacklists the supplied refresh token and returns `204`. The refresh token must
+belong to the authenticated user; invalid/foreign tokens return `400`, and
+missing/invalid access tokens return `401`. Access tokens remain stateless until
+their 15-minute expiry, so clients should discard their access token on logout.
 
 ## Provider account linking
 

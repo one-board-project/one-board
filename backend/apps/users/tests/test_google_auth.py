@@ -1,7 +1,7 @@
 import pytest
 from django.urls import reverse
-from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 
 from apps.users.models import SocialIdentity, User
 from apps.users.providers.google import (
@@ -39,22 +39,22 @@ def test_google_signup_creates_user_identity_and_token(monkeypatch):
         "full_name": "Ada Lovelace",
         "email": "ada@example.com",
     }
+    assert body["access"] and body["refresh"]
     assert "password" not in body["user"]
     assert user.check_password("anything") is False
     assert user.has_usable_password() is False
     identity = SocialIdentity.objects.get(provider=SocialIdentity.Provider.GOOGLE)
     assert (identity.user, identity.subject) == (user, "google-123")
-    assert Token.objects.filter(user=user, key=body["token"]).exists()
 
 
-def test_google_token_authenticates_me_endpoint(monkeypatch):
+def test_google_access_token_authenticates_me_endpoint(monkeypatch):
     profile = GoogleProfile("google-123", "ada@example.com", "Ada Lovelace")
     register_response = post_google(profile, monkeypatch)
-    token = register_response.json()["token"]
+    access = register_response.json()["access"]
 
     response = APIClient().get(
         reverse("auth-me"),
-        HTTP_AUTHORIZATION=f"Token {token}",
+        HTTP_AUTHORIZATION=f"Bearer {access}",
     )
 
     assert response.status_code == 200
@@ -148,7 +148,7 @@ def test_google_login_rejects_inactive_user(monkeypatch):
 
     assert response.status_code == 401
     assert response.json() == {"detail": "This account is inactive."}
-    assert not Token.objects.exists()
+    assert not OutstandingToken.objects.exists()
 
 
 def test_google_login_rejects_conflicting_google_identity(monkeypatch):
@@ -167,4 +167,4 @@ def test_google_login_rejects_conflicting_google_identity(monkeypatch):
         "detail": "This account is already linked to a different sign-in method."
     }
     assert SocialIdentity.objects.count() == 1
-    assert not Token.objects.exists()
+    assert not OutstandingToken.objects.exists()
