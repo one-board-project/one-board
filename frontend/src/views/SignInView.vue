@@ -21,6 +21,7 @@ const form = reactive({ email: '', password: '' })
   >
     <ProviderButtons
       :pending="pending"
+      @google="(idToken) => submit(() => auth.signInWithGoogle(idToken))"
       @choose="(provider) => submit(() => auth.signInWithProvider(provider))"
     />
     <form class="flex flex-col gap-3" @submit.prevent="submit(() => auth.signIn(form))">
@@ -29,7 +30,7 @@ const form = reactive({ email: '', password: '' })
         label="Email"
         type="email"
         autocomplete="email"
-        placeholder="you@university.edu"
+        placeholder="john.doe@gmail.com"
       />
       <FormField
         v-model="form.password"

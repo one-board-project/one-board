@@ -3,7 +3,7 @@ import { ApiError } from '@/services/api'
 import type { AuthService, User } from './types'
 
 /**
- * Stand-in for the backend during development. Accounts live in localStorage and
+ * Stand-in for the backend in the screen tests. Accounts live in localStorage and
  * passwords are never stored or checked.
  */
 const STORAGE_KEY = 'oneboard.mock-auth'
@@ -58,6 +58,12 @@ export const mockAuthService: AuthService = {
     const key = normalise(email)
     if (state.accounts[key]) throw new ApiError(409, 'An account with this email already exists.')
     return startSession(state, newUser(fullName.trim(), key))
+  },
+
+  async signInWithGoogle() {
+    const state = read()
+    const email = 'google.student@example.test'
+    return startSession(state, state.accounts[email] ?? newUser('Test Student', email))
   },
 
   async signInWithProvider(provider) {
