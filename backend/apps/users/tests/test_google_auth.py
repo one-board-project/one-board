@@ -47,6 +47,20 @@ def test_google_signup_creates_user_identity_and_token(monkeypatch):
     assert Token.objects.filter(user=user, key=body["token"]).exists()
 
 
+def test_google_token_authenticates_me_endpoint(monkeypatch):
+    profile = GoogleProfile("google-123", "ada@example.com", "Ada Lovelace")
+    register_response = post_google(profile, monkeypatch)
+    token = register_response.json()["token"]
+
+    response = APIClient().get(
+        reverse("auth-me"),
+        HTTP_AUTHORIZATION=f"Token {token}",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "ada@example.com"
+
+
 def test_google_login_reuses_existing_identity(monkeypatch):
     profile = GoogleProfile("google-123", "ada@example.com", "Ada Lovelace")
 

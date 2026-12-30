@@ -55,6 +55,21 @@ def test_github_signup_creates_user_identity_and_token(monkeypatch):
 
 
 @override_settings(**GITHUB_SETTINGS)
+def test_github_token_authenticates_me_endpoint(monkeypatch):
+    profile = GitHubProfile("github-123", "ada@example.com", "Ada Lovelace")
+    register_response, _ = post_github(profile, monkeypatch)
+    token = register_response.json()["token"]
+
+    response = APIClient().get(
+        reverse("auth-me"),
+        HTTP_AUTHORIZATION=f"Token {token}",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "ada@example.com"
+
+
+@override_settings(**GITHUB_SETTINGS)
 def test_github_login_reuses_existing_identity(monkeypatch):
     profile = GitHubProfile("github-123", "ada@example.com", "Ada Lovelace")
 
