@@ -16,11 +16,9 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const router = useRouter()
 
-/** Initials of the pseudonym, never the real name: "teal_finch25" gives "TF". */
+/** Initials of the pseudonym, never the real name: "SwiftOtter4821" gives "SO". */
 const initials = computed(() =>
-  (auth.user?.pseudonym ?? '')
-    .split(/[_\s]+/)
-    .filter(Boolean)
+  (auth.user?.pseudonym.match(/[A-Z]?[a-z]+/g) ?? [])
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase())
     .join(''),

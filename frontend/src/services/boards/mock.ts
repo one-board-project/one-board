@@ -3,15 +3,7 @@ import { ApiError } from '@/services/api'
 import { processScheduling } from './mockPastBoard'
 import type { ActiveBoard, BoardService, PastBoard } from './types'
 
-/**
- * Stand-in for the board API during development. It lives in memory, so reloading
- * the page resets it.
- *
- * To see the homepage in another state, add one of these to the address:
- *   /?mock=first-visit   no past boards
- *   /?mock=active        already on a board
- *   /?mock=error         the boards cannot be loaded (this one also works on a past board)
- */
+/** Stand-in for the board API in the screen tests. It lives in memory. */
 const pastBoards: PastBoard[] = [
   {
     id: 'b1',
@@ -48,25 +40,16 @@ export function resetMockBoards() {
   activeBoard = null
 }
 
-const mockState = () => new URLSearchParams(window.location.search).get('mock')
-
-const currentBoard = () => activeBoard ?? (mockState() === 'active' ? sharedBoard : null)
-
 function requireNoActiveBoard() {
-  if (currentBoard()) throw new ApiError(409, 'You are already on an active board.')
+  if (activeBoard) throw new ApiError(409, 'You are already on an active board.')
 }
 
 export const mockBoardService: BoardService = {
   async getHome() {
-    if (mockState() === 'error') throw new ApiError(503, 'The mock is pretending to be offline.')
-    return {
-      activeBoard: currentBoard(),
-      pastBoards: mockState() === 'first-visit' ? [] : pastBoards,
-    }
+    return { activeBoard, pastBoards }
   },
 
   async getPastBoard(id) {
-    if (mockState() === 'error') throw new ApiError(503, 'The mock is pretending to be offline.')
     const board = pastBoards.find((item) => item.id === id)
     if (!board) throw new ApiError(404, 'You have no past board with this address.')
     // Only Process scheduling (b1) has content. The others show the empty state.

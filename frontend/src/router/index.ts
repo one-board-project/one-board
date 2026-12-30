@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { features } from '@/config/features'
 import { useAuthStore } from '@/stores/auth'
 import HomeView from '@/views/HomeView.vue'
+import JoinView from '@/views/JoinView.vue'
 import PastBoardView from '@/views/PastBoardView.vue'
 import SignInView from '@/views/SignInView.vue'
 import SignUpView from '@/views/SignUpView.vue'
@@ -23,6 +24,13 @@ const routes: RouteRecordRaw[] = [
     path: '/past-boards/:id',
     name: 'past-board',
     component: PastBoardView,
+    props: true,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/j/:token',
+    name: 'join',
+    component: JoinView,
     props: true,
     meta: { requiresAuth: true },
   },
