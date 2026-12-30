@@ -69,6 +69,12 @@ export const apiAuthService: AuthService = {
     }
   },
 
+  async signInWithGoogle(idToken) {
+    return startSession(
+      await apiPost<SessionResponse>('/auth/google/', { id_token: idToken }, { auth: false }),
+    )
+  },
+
   /** Always signs out on this device, even when the server cannot be told. */
   async signOut() {
     try {

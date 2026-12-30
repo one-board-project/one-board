@@ -57,6 +57,15 @@ describe('auth service', () => {
     expect(authTokens.get()).toBeNull()
   })
 
+  it('exchanges a Google ID token for a session', async () => {
+    reply(200, { ...tokens, user: apiUser })
+
+    expect(await apiAuthService.signInWithGoogle('google-token')).toEqual(user)
+    expect(fetchMock.mock.lastCall?.[0]).toBe('/api/auth/google/')
+    expect(fetchMock.mock.lastCall?.[1]?.body).toBe('{"id_token":"google-token"}')
+    expect(authTokens.get()).toEqual(tokens)
+  })
+
   it('restores the session from the saved tokens', async () => {
     authTokens.set(tokens)
     reply(200, apiUser)

@@ -60,6 +60,12 @@ export const mockAuthService: AuthService = {
     return startSession(state, newUser(fullName.trim(), key))
   },
 
+  async signInWithGoogle() {
+    const state = read()
+    const email = 'google.student@example.test'
+    return startSession(state, state.accounts[email] ?? newUser('Test Student', email))
+  },
+
   async signInWithProvider(provider) {
     const state = read()
     const email = `${provider}.student@example.test`

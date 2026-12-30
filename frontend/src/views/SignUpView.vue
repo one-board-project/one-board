@@ -20,9 +20,10 @@ const nextStep = () => ({ name: features.interests ? 'interests' : 'welcome', qu
 </script>
 
 <template>
-  <AuthLayout title="Create account" subtitle="Use Google or GitHub, or sign up with your email.">
+  <AuthLayout title="Create account" subtitle="Use Google, or sign up with your email.">
     <ProviderButtons
       :pending="pending"
+      @google="(idToken) => submit(() => auth.signInWithGoogle(idToken), nextStep())"
       @choose="(provider) => submit(() => auth.signInWithProvider(provider), nextStep())"
     />
     <form class="flex flex-col gap-3" @submit.prevent="submit(() => auth.signUp(form), nextStep())">

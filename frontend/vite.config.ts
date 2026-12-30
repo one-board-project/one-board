@@ -9,6 +9,8 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 export default defineConfig({
   plugins: [vue(), tailwindcss(), vueDevTools()],
   server: {
+    // Google's sign-in button needs the full address of a localhost page.
+    headers: { 'Referrer-Policy': 'no-referrer-when-downgrade' },
     proxy: {
       // Keep the browser's Host header so Django's CSRF origin check passes.
       '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
