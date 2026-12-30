@@ -5,8 +5,15 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import User
-from .serializers import LoginSerializer, PrivateUserSerializer, RegisterSerializer
+from .models import SocialIdentity, User
+from .providers.google import GoogleOAuthError, GoogleOAuthNotConfigured, verify_google_id_token
+from .serializers import (
+    GoogleAuthSerializer,
+    LoginSerializer,
+    PrivateUserSerializer,
+    RegisterSerializer,
+)
+from .social_auth import SocialAccountInactive, SocialAuthError, get_or_create_social_user
 from .tokens import issue_token, revoke_token
 
 INVALID_CREDENTIALS = "Email or password is incorrect."
@@ -69,4 +76,34 @@ def login(request):
     user = authenticate(request=request, email=data["email"], password=data["password"])
     if user is None:
         return Response({"detail": INVALID_CREDENTIALS}, status=status.HTTP_401_UNAUTHORIZED)
+    return _token_response(user)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def google_auth(request):
+    serializer = GoogleAuthSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        profile = verify_google_id_token(serializer.validated_data["id_token"])
+    except GoogleOAuthNotConfigured:
+        return Response(
+            {"detail": "Google sign-in is not configured."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    except GoogleOAuthError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
+
+    try:
+        user = get_or_create_social_user(
+            provider=SocialIdentity.Provider.GOOGLE,
+            subject=profile.subject,
+            email=profile.email,
+            full_name=profile.full_name,
+        )
+    except SocialAccountInactive as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
+    except SocialAuthError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+
     return _token_response(user)

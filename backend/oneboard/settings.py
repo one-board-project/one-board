@@ -139,6 +139,11 @@ REST_FRAMEWORK = {
 }
 
 
+# OAuth providers
+
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
+
+
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 

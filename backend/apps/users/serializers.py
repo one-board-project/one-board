@@ -56,3 +56,11 @@ class LoginSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         return User.clean_email(value)
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    id_token = serializers.CharField(
+        max_length=4096,
+        trim_whitespace=True,
+        write_only=True,
+    )
