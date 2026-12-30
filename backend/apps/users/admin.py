@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import User
+from .models import SocialIdentity, User
 
 
 @admin.register(User)
@@ -23,3 +23,11 @@ class UserAdmin(DjangoUserAdmin):
     add_fieldsets = [
         (None, {"fields": ["email", "full_name", "usable_password", "password1", "password2"]}),
     ]
+
+
+@admin.register(SocialIdentity)
+class SocialIdentityAdmin(admin.ModelAdmin):
+    list_display = ["user", "provider", "subject", "created_at"]
+    list_filter = ["provider"]
+    search_fields = ["user__pseudonym", "subject"]
+    readonly_fields = ["created_at"]
