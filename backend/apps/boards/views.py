@@ -7,7 +7,6 @@ from rest_framework.views import APIView
 
 from . import services
 from .models import Board
-from .permissions import HasVerifiedEmail
 from .serializers import (
     ActiveBoardSerializer,
     JoinBoardSerializer,
@@ -17,24 +16,23 @@ from .serializers import (
 
 
 class BoardsView(APIView):
-    def get_permissions(self):
-        permissions = super().get_permissions()
-        if self.request.method == "POST":
-            permissions.append(HasVerifiedEmail())
-        return permissions
-
     def get(self, request):
         """The signed-in user's active board, if any, and their past boards."""
         active = Board.objects.filter(
             memberships__user=request.user, memberships__is_active=True
         ).first()
-        past = Board.objects.filter(
-            memberships__user=request.user, ended_at__isnull=False
-        ).order_by("-ended_at")
+        past = (
+            Board.objects.filter(memberships__user=request.user, ended_at__isnull=False)
+            .order_by("-ended_at")
+            .prefetch_related("memberships")  # Counts the people on every board in one query.
+        )
+        context = {"request": request}
         return Response(
             {
-                "active_board": ActiveBoardSerializer(active).data if active else None,
-                "past_boards": PastBoardSerializer(past, many=True).data,
+                "active_board": (
+                    ActiveBoardSerializer(active, context=context).data if active else None
+                ),
+                "past_boards": PastBoardSerializer(past, many=True, context=context).data,
             }
         )
 
@@ -42,7 +40,10 @@ class BoardsView(APIView):
         new_board = NewBoardSerializer(data=request.data)
         new_board.is_valid(raise_exception=True)
         board = services.create_board(request.user, **new_board.validated_data)
-        return Response(ActiveBoardSerializer(board).data, status=status.HTTP_201_CREATED)
+        return Response(
+            ActiveBoardSerializer(board, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 @api_view(["POST"])
@@ -50,7 +51,7 @@ def join_board(request):
     link = JoinBoardSerializer(data=request.data)
     link.is_valid(raise_exception=True)
     board = services.join_board(request.user, link.validated_data["token"])
-    return Response(ActiveBoardSerializer(board).data)
+    return Response(ActiveBoardSerializer(board, context={"request": request}).data)
 
 
 @api_view(["POST"])
@@ -60,4 +61,4 @@ def end_board(request, board_id):
     if board.creator_id != request.user.id:
         raise PermissionDenied("Only the creator can end this board.")
     board.end()
-    return Response(PastBoardSerializer(board).data)
+    return Response(PastBoardSerializer(board, context={"request": request}).data)

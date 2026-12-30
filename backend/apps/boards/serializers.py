@@ -28,29 +28,39 @@ class JoinBoardSerializer(serializers.Serializer):
         return token.lower()
 
 
-class ActiveBoardSerializer(serializers.ModelSerializer):
-    people_count = serializers.SerializerMethodField()
-    link = serializers.SerializerMethodField()
+class BoardSerializer(serializers.ModelSerializer):
+    """What active and past boards share. Needs the request as context."""
 
-    class Meta:
-        model = Board
-        fields = ["id", "course_code", "topic", "people_count", "link"]
+    people_count = serializers.SerializerMethodField()
+    is_creator = serializers.SerializerMethodField()
 
     def get_people_count(self, board) -> int:
         """Everyone who has joined, including the user."""
         return board.memberships.count()
 
+    def get_is_creator(self, board) -> bool:
+        """Whether the signed-in user owns the board."""
+        return board.creator_id == self.context["request"].user.id
+
+
+class ActiveBoardSerializer(BoardSerializer):
+    link = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Board
+        fields = ["id", "course_code", "topic", "people_count", "link", "is_creator"]
+
     def get_link(self, board) -> str:
         return f"{settings.FRONTEND_URL}/j/{board.token}"
 
 
-class PastBoardSerializer(serializers.ModelSerializer):
+class PastBoardSerializer(BoardSerializer):
     status = serializers.SerializerMethodField()
     date = serializers.SerializerMethodField()
 
     class Meta:
         model = Board
-        fields = ["id", "course_code", "topic", "status", "date"]
+        fields = ["id", "course_code", "topic", "people_count", "status", "date", "is_creator"]
 
     def get_status(self, board) -> str:
         """Always "ended" for now. "left" arrives with leaving a board (#39)."""

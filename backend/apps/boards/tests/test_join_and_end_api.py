@@ -21,8 +21,7 @@ def ada():
 
 @pytest.fixture
 def grace():
-    """Not verified: joining does not need a verified email."""
-    return make_user("grace", verified=False)
+    return make_user("grace")
 
 
 @pytest.fixture
@@ -58,6 +57,7 @@ def test_join_adds_the_user_to_the_board(board, grace):
     assert response.status_code == 200
     assert response.json()["id"] == board.id
     assert response.json()["people_count"] == 2
+    assert response.json()["is_creator"] is False
     home = client_for(grace).get(reverse("boards")).json()
     assert home["active_board"] == response.json()
 
@@ -106,10 +106,12 @@ def test_creator_ends_the_board_for_everyone(board, ada, grace):
 
     assert response.status_code == 200
     assert response.json()["status"] == "ended"
+    assert response.json()["people_count"] == 2
+    assert response.json()["is_creator"] is True
     for user in (ada, grace):
         assert client_for(user).get(reverse("boards")).json() == {
             "active_board": None,
-            "past_boards": [response.json()],
+            "past_boards": [{**response.json(), "is_creator": user == ada}],
         }
 
 

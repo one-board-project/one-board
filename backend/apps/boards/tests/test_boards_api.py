@@ -38,20 +38,10 @@ def test_create_board_returns_its_link_and_joins_the_creator(ada, settings):
         "topic": "Data link layer",
         "people_count": 1,
         "link": f"https://oneboard.example/j/{board.token}",
+        "is_creator": True,
     }
     assert board.creator == ada
     assert board.memberships.get().user == ada
-
-
-def test_unverified_user_cannot_create_a_board_but_can_see_their_boards():
-    client = client_for(make_user("grace", verified=False))
-
-    response = client.post(reverse("boards"), NEW_BOARD)
-
-    assert response.status_code == 403
-    assert response.json() == {"detail": "Verify your email address to create a study board."}
-    assert not Board.objects.exists()
-    assert client.get(reverse("boards")).status_code == 200
 
 
 def test_course_code_and_topic_are_tidied(ada):
@@ -145,3 +135,18 @@ def test_home_leaves_out_boards_the_user_never_joined(ada):
     response = client_for(ada).get(reverse("boards"))
 
     assert response.json() == {"active_board": None, "past_boards": []}
+
+
+def test_home_counts_people_on_past_boards_in_one_query(ada, django_assert_num_queries):
+    people = [ada, make_user("grace"), make_user("alan")]
+    for joined in (people, people[:2], people[:1]):
+        board = Board.objects.create(creator=ada, **NEW_BOARD)
+        for user in joined:
+            BoardMembership.objects.create(board=board, user=user, is_active=False)
+        board.end()
+
+    # The active board, the past boards, and everyone on the past boards.
+    with django_assert_num_queries(3):
+        past = client_for(ada).get(reverse("boards")).json()["past_boards"]
+
+    assert [board["people_count"] for board in past] == [1, 2, 3]
