@@ -7,7 +7,7 @@ Authorization: Bearer <access>
 ```
 
 Authentication uses JWT access/refresh tokens via `djangorestframework-simplejwt`.
-Register, login, Google, and GitHub auth return:
+Register, login, and Google auth return:
 
 ```json
 {
@@ -66,7 +66,6 @@ Request:
 - `201`: `{ "access": "...", "refresh": "...", "user": { ... } }`
 - `400`: field validation errors (including weak password)
 - `409`: `{ "email": ["An account with this email already exists."] }`
-- `429`: rate limit exceeded
 
 A one-time email verification link is sent to the address (valid 24 hours by
 default). Registration still returns tokens and logs the user in with
@@ -89,7 +88,6 @@ Request:
 - `200`: `{ "access": "...", "refresh": "...", "user": { ... } }`
 - `400`: missing/invalid field format
 - `401`: `{ "detail": "Email or password is incorrect." }`
-- `429`: rate limit exceeded (default 30/minute per IP and 5/minute per email+IP)
 
 Wrong passwords, unknown emails, and inactive accounts receive the same `401`
 response to avoid account enumeration.
@@ -111,30 +109,7 @@ The backend verifies the token's signature, issuer, expiry, and audience against
 - `400`: missing/invalid request field
 - `401`: invalid token, unverified email, or inactive account
 - `409`: verified email already linked to a different Google identity
-- `429`: rate limit exceeded
 - `503`: Google OAuth is not configured
-
-### `POST /api/auth/github/` — public
-
-Request:
-
-```json
-{
-  "code": "<GitHub OAuth code>",
-  "redirect_uri": "https://app.example/auth/github/callback"
-}
-```
-
-The backend exchanges the code using `GITHUB_CLIENT_ID` and
-`GITHUB_CLIENT_SECRET`, fetches the GitHub user and emails, and requires a
-verified primary email.
-
-- `200`: `{ "access": "...", "refresh": "...", "user": { ... } }`
-- `400`: missing/invalid request field, or `redirect_uri` not matching `GITHUB_REDIRECT_URI`
-- `401`: provider exchange failure, missing verified primary email, or inactive account
-- `409`: verified email already linked to a different GitHub identity
-- `429`: rate limit exceeded
-- `503`: GitHub OAuth is not configured (including missing `GITHUB_REDIRECT_URI`)
 
 ### `POST /api/auth/token/refresh/` — public
 
@@ -147,12 +122,9 @@ Request:
 ```
 
 - `200`: `{ "access": "...", "refresh": "..." }`
-  - The refresh token is rotated atomically: the old refresh token is blacklisted
-    and a new refresh token is returned. Concurrent reuse of the same token only
-    succeeds once.
-- `400` / `401`: missing, invalid, expired, blacklisted, or inactive/deleted-user
-  refresh token
-- `429`: rate limit exceeded
+  - The refresh token is rotated: the old refresh token is blacklisted and a new
+    refresh token is returned.
+- `400` / `401`: missing, invalid, expired, or blacklisted refresh token
 
 ### `POST /api/auth/email/verify/` — public
 
@@ -166,7 +138,6 @@ Request:
 
 - `204`: email marked verified and the token consumed
 - `400`: missing, invalid, expired, wrong-purpose, or already-used token
-- `429`: rate limit exceeded
 
 Tokens are single-use, stored only as SHA-256 hashes, and expire after
 `EMAIL_VERIFICATION_TTL_SECONDS` (default 24 hours). Email links point to the
@@ -180,7 +151,6 @@ verification token. Returns `204` even if the address is already verified (no
 email is sent in that case).
 
 - `401`: missing/invalid access token
-- `429`: rate limit exceeded (default 3/hour per user)
 
 ### `POST /api/auth/password/forgot/` — public
 
@@ -205,7 +175,6 @@ accounts receive a single-use reset link (`FRONTEND_URL/auth/reset-password?toke
 valid for `PASSWORD_RESET_TTL_SECONDS` (default 30 minutes).
 
 - `400`: invalid email format
-- `429`: rate limit exceeded (default 30/minute per IP and 5/minute per email+IP)
 
 ### `POST /api/auth/password/reset/` — public
 
@@ -223,7 +192,6 @@ Request:
   null. A notification email is sent to the account owner.
 - `400`: missing fields, weak password, or invalid/expired/wrong-purpose/used token
   (weak-password errors do not consume the token)
-- `429`: rate limit exceeded
 
 Access tokens issued before the reset remain valid until their 15-minute expiry.
 
@@ -256,16 +224,6 @@ their 15-minute expiry, so clients should discard their access token on logout.
    auto-generated pseudonym, and `email_verified_at` set, then create the
    identity.
 
-Pre-hijacking protection: when a provider is linked to an existing account whose
-email was never verified, any usable password is removed and all outstanding
-refresh tokens are blacklisted before the new tokens are issued. This prevents an
-attacker who pre-registered the victim's email with a password from retaining
-access after the real owner signs in with Google or GitHub. Access tokens already
-issued to the attacker remain valid until their 15-minute expiry.
-
-Concurrent first-time sign-ins retry once after an `IntegrityError` so a race
-reuses the winning account instead of returning a 500.
-
 Inactive accounts are rejected. A user can have at most one identity per
 provider.
 
@@ -286,23 +244,6 @@ provider.
 
 ```dotenv
 GOOGLE_CLIENT_ID=
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
-GITHUB_REDIRECT_URI=http://localhost:5173/auth/github/callback
-# Trusted reverse-proxy hop count (0 if Django is exposed directly).
-NUM_PROXIES=1
-# Optional throttle overrides (DRF parse_rate format).
-THROTTLE_LOGIN=30/min
-THROTTLE_LOGIN_EMAIL=5/min
-THROTTLE_REGISTER=10/min
-THROTTLE_OAUTH=10/min
-THROTTLE_REFRESH=30/min
-THROTTLE_LOGOUT=30/min
-THROTTLE_EMAIL_VERIFY=30/min
-THROTTLE_EMAIL_RESEND=3/hour
-THROTTLE_PASSWORD_FORGOT=30/min
-THROTTLE_PASSWORD_FORGOT_EMAIL=5/min
-THROTTLE_PASSWORD_RESET=30/min
 # Email links and one-time token lifetimes (seconds).
 FRONTEND_URL=http://localhost:5173
 DEFAULT_FROM_EMAIL=no-reply@oneboard.local
@@ -310,17 +251,11 @@ EMAIL_VERIFICATION_TTL_SECONDS=86400
 PASSWORD_RESET_TTL_SECONDS=1800
 ```
 
-## Abuse protection and operations
+## Operations
 
-- Auth endpoints are throttled per IP, and login also per `(email, IP)` pair
-  (see rates above); exceeded limits return `429`. Configure a shared cache
-  backend in production so limits apply across workers, and set `NUM_PROXIES`
-  to match the host's trusted proxy chain so `X-Forwarded-For` cannot be spoofed
-  to bypass limits.
-- Public endpoints disable JWT authentication, so a stale `Authorization` header
-  does not block login, register, OAuth, or refresh.
-- Periodically run `python manage.py flushexpiredtokens` (for example daily via
-  cron) to remove expired outstanding/blacklisted refresh tokens.
+- Periodically run `python manage.py flush_expired_tokens` (for example daily
+  via cron) to remove expired outstanding/blacklisted JWT tokens and expired
+  one-time verification/reset tokens.
 
 ## Scope notes
 

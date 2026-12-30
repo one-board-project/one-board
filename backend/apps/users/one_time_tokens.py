@@ -27,6 +27,9 @@ def issue_one_time_token(user: User, purpose: str) -> str:
     raw_token = secrets.token_urlsafe(32)
     now = timezone.now()
     with transaction.atomic():
+        # Serialize token issuance per user so two concurrent requests cannot
+        # both leave an unused token behind.
+        User.objects.select_for_update().filter(pk=user.pk).exists()
         OneTimeToken.objects.filter(
             user=user,
             purpose=purpose,
@@ -41,24 +44,25 @@ def issue_one_time_token(user: User, purpose: str) -> str:
     return raw_token
 
 
+def _is_valid_token(token: OneTimeToken | None, now) -> bool:
+    return (
+        token is not None
+        and token.used_at is None
+        and token.expires_at > now
+        and token.user.is_active
+    )
+
+
 def _locked_valid_token(raw_token: str, purpose: str) -> OneTimeToken | None:
     if not isinstance(raw_token, str) or not raw_token.strip():
         return None
-    now = timezone.now()
     token = (
         OneTimeToken.objects.select_for_update()
         .select_related("user")
         .filter(token_hash=_digest(raw_token.strip()), purpose=purpose)
         .first()
     )
-    if (
-        token is None
-        or token.used_at is not None
-        or token.expires_at <= now
-        or not token.user.is_active
-    ):
-        return None
-    return token
+    return token if _is_valid_token(token, timezone.now()) else None
 
 
 def find_valid_token(raw_token: str, purpose: str) -> OneTimeToken | None:
@@ -70,14 +74,7 @@ def find_valid_token(raw_token: str, purpose: str) -> OneTimeToken | None:
         .filter(token_hash=_digest(raw_token.strip()), purpose=purpose)
         .first()
     )
-    if (
-        token is None
-        or token.used_at is not None
-        or token.expires_at <= timezone.now()
-        or not token.user.is_active
-    ):
-        return None
-    return token
+    return token if _is_valid_token(token, timezone.now()) else None
 
 
 def verify_email_with_token(raw_token: str) -> User | None:

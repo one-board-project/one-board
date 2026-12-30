@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('users', '0003_user_email_case_insensitive_unique'),
+        ('users', '0002_socialidentity'),
     ]
 
     operations = [

@@ -188,24 +188,3 @@ def test_password_reset_rejects_verification_token():
 
     assert response.status_code == 400
     assert "reset" in response.json()["detail"].lower()
-
-
-def test_forgot_password_is_rate_limited_per_email_and_ip():
-    User.objects.create_user("ada@example.com", "Ada", PASSWORD)
-    client = APIClient()
-
-    for _ in range(5):
-        response = client.post(
-            reverse("auth-password-forgot"),
-            {"email": "ada@example.com"},
-            format="json",
-        )
-        assert response.status_code == 200
-
-    blocked = client.post(
-        reverse("auth-password-forgot"),
-        {"email": "ada@example.com"},
-        format="json",
-    )
-
-    assert blocked.status_code == 429

@@ -109,19 +109,8 @@ def test_verify_email_rejects_reset_token_and_garbage():
         assert response.status_code == 400
 
 
-def test_resend_requires_auth_and_is_throttled():
+def test_resend_requires_auth():
     assert APIClient().post(reverse("auth-email-resend")).status_code == 401
-
-    register()
-    client = APIClient()
-    second = register(email="b@example.com")
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {second.json()['access']}")
-    mail.outbox.clear()
-
-    for _ in range(3):
-        assert client.post(reverse("auth-email-resend")).status_code == 204
-
-    assert client.post(reverse("auth-email-resend")).status_code == 429
 
 
 def test_resend_replaces_previous_token_and_verifies_new_one():

@@ -1,7 +1,6 @@
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
-from django.db.models.functions import Lower
 from django.utils import timezone
 
 from .pseudonyms import generate_pseudonym
@@ -46,11 +45,6 @@ class User(AbstractBaseUser, PermissionsMixin):
     EMAIL_FIELD = "email"
     REQUIRED_FIELDS = ["full_name"]
 
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(Lower("email"), name="unique_user_email_ci"),
-        ]
-
     def __str__(self):
         return self.pseudonym
 
@@ -94,6 +88,7 @@ class SocialIdentity(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name_plural = "Social Identities"
         constraints = [
             models.UniqueConstraint(
                 fields=["provider", "subject"],

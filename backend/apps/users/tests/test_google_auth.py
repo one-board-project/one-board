@@ -86,8 +86,7 @@ def test_google_login_links_existing_email_account(monkeypatch):
     assert User.objects.count() == 1
     user.refresh_from_db()
     assert user.pseudonym == original_pseudonym
-    assert not user.has_usable_password()
-    assert user.email_verified_at is not None
+    assert user.check_password("correct-horse-9")
     assert SocialIdentity.objects.filter(
         user=user,
         provider=SocialIdentity.Provider.GOOGLE,

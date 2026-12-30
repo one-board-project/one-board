@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.users.models import SocialIdentity, User
+from apps.users.models import OneTimeToken, SocialIdentity, User
 
 
 @pytest.mark.django_db
@@ -33,3 +36,21 @@ def test_admin_social_identity_pages_load(client):
         reverse("admin:users_socialidentity_change", args=[identity.pk]),
     ):
         assert client.get(url).status_code == 200
+
+
+@pytest.mark.django_db
+def test_admin_one_time_token_pages_load(client):
+    admin = User.objects.create_superuser("root@example.com", "Root", "correct-horse-9")
+    token = OneTimeToken.objects.create(
+        user=admin,
+        purpose=OneTimeToken.Purpose.VERIFY_EMAIL,
+        token_hash="a" * 64,
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+    client.force_login(admin)
+
+    assert client.get(reverse("admin:users_onetimetoken_changelist")).status_code == 200
+    assert (
+        client.get(reverse("admin:users_onetimetoken_change", args=[token.pk])).status_code == 200
+    )
+    assert client.get(reverse("admin:users_onetimetoken_add")).status_code == 403

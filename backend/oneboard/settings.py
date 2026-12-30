@@ -137,27 +137,6 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
-    # Throttling uses Django's cache; configure a shared cache backend in
-    # production so limits hold across workers.
-    # Number of trusted reverse proxies in front of Django. Set to 0 if the
-    # app is exposed directly, or to the exact proxy hop count so clients
-    # cannot spoof X-Forwarded-For to bypass throttling.
-    "NUM_PROXIES": env.int("NUM_PROXIES", default=1),
-    "DEFAULT_THROTTLE_RATES": {
-        # Generous per-IP bucket for shared campus/office NATs; login also has
-        # a tighter per-(email, IP) bucket.
-        "login": env("THROTTLE_LOGIN", default="30/min"),
-        "login_email": env("THROTTLE_LOGIN_EMAIL", default="5/min"),
-        "register": env("THROTTLE_REGISTER", default="10/min"),
-        "oauth": env("THROTTLE_OAUTH", default="10/min"),
-        "refresh": env("THROTTLE_REFRESH", default="30/min"),
-        "logout": env("THROTTLE_LOGOUT", default="30/min"),
-        "email_verify": env("THROTTLE_EMAIL_VERIFY", default="30/min"),
-        "email_resend": env("THROTTLE_EMAIL_RESEND", default="3/hour"),
-        "password_forgot": env("THROTTLE_PASSWORD_FORGOT", default="30/min"),
-        "password_forgot_email": env("THROTTLE_PASSWORD_FORGOT_EMAIL", default="5/min"),
-        "password_reset": env("THROTTLE_PASSWORD_RESET", default="30/min"),
-    },
 }
 
 SIMPLE_JWT = {
@@ -172,9 +151,6 @@ SIMPLE_JWT = {
 # OAuth providers
 
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
-GITHUB_CLIENT_ID = env("GITHUB_CLIENT_ID", default="")
-GITHUB_CLIENT_SECRET = env("GITHUB_CLIENT_SECRET", default="")
-GITHUB_REDIRECT_URI = env("GITHUB_REDIRECT_URI", default="")
 
 # Frontend links and one-time token lifetimes
 

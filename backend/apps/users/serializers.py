@@ -71,15 +71,6 @@ class GoogleAuthSerializer(serializers.Serializer):
     )
 
 
-class GitHubAuthSerializer(serializers.Serializer):
-    code = serializers.CharField(max_length=255, trim_whitespace=True)
-    redirect_uri = serializers.URLField(max_length=500)
-
-
-class RefreshSerializer(serializers.Serializer):
-    refresh = serializers.CharField(max_length=4096, write_only=True)
-
-
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField(max_length=4096, write_only=True)
 

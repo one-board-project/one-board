@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import SocialIdentity, User
+from .models import OneTimeToken, SocialIdentity, User
 
 
 @admin.register(User)
@@ -31,3 +31,14 @@ class SocialIdentityAdmin(admin.ModelAdmin):
     list_filter = ["provider"]
     search_fields = ["user__pseudonym", "subject"]
     readonly_fields = ["created_at"]
+
+
+@admin.register(OneTimeToken)
+class OneTimeTokenAdmin(admin.ModelAdmin):
+    list_display = ["user", "purpose", "created_at", "expires_at", "used_at"]
+    list_filter = ["purpose"]
+    search_fields = ["user__pseudonym", "user__email"]
+    readonly_fields = ["user", "purpose", "token_hash", "created_at", "expires_at", "used_at"]
+
+    def has_add_permission(self, request):
+        return False
