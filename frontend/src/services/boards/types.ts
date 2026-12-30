@@ -92,8 +92,8 @@ export interface NewBoard {
 }
 
 /**
- * Everything the homepage needs from the board API (#3). The endpoints are not
- * defined yet, so only a mock implements this for now.
+ * Everything the screens need from the board API (docs/boards-api.md). `api.ts` implements
+ * it. The screen tests use `mock.ts`.
  */
 export interface BoardService {
   getHome(): Promise<HomeData>

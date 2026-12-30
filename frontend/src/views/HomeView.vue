@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import dotGrid from '@/assets/figma/dot-grid.svg'
@@ -57,27 +57,6 @@ function onCreated(board: ActiveBoard) {
   createOpen.value = false
   readyOpen.value = true
 }
-
-function onJoined(board: ActiveBoard) {
-  activeBoard.value = board
-  openBoard(board)
-}
-
-/** The board page (#8) does not exist yet. When it does, use `router.push` here instead. */
-function openBoard(board: ActiveBoard) {
-  readyOpen.value = false
-  showNotice(`${board.courseCode} ${board.topic} will open once the board page is built.`)
-}
-
-const notice = ref('')
-let noticeTimer: number | undefined
-
-function showNotice(message: string) {
-  notice.value = message
-  window.clearTimeout(noticeTimer)
-  noticeTimer = window.setTimeout(() => (notice.value = ''), 5000)
-}
-onBeforeUnmount(() => window.clearTimeout(noticeTimer))
 </script>
 
 <template>
@@ -110,12 +89,8 @@ onBeforeUnmount(() => window.clearTimeout(noticeTimer))
             <p class="mb-4 text-muted-foreground">Check your connection, then try again.</p>
             <SecondaryButton @click="load">Try again</SecondaryButton>
           </HomeCard>
-          <ActiveBoardCard
-            v-else-if="activeBoard"
-            :board="activeBoard"
-            @open="openBoard(activeBoard)"
-          />
-          <JoinCard v-else-if="idle" @joined="onJoined" />
+          <ActiveBoardCard v-else-if="activeBoard" :board="activeBoard" />
+          <JoinCard v-else-if="idle" @joined="(board) => (activeBoard = board)" />
         </div>
       </div>
 
@@ -127,20 +102,6 @@ onBeforeUnmount(() => window.clearTimeout(noticeTimer))
     </main>
 
     <CreateBoardDialog v-model:open="createOpen" @created="onCreated" />
-    <BoardReadyDialog
-      v-if="activeBoard"
-      v-model:open="readyOpen"
-      :board="activeBoard"
-      @open-board="openBoard(activeBoard)"
-    />
-
-    <div role="status">
-      <p
-        v-if="notice"
-        class="fixed bottom-6 left-1/2 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[4px] bg-foreground px-4.5 py-3 font-medium text-background"
-      >
-        {{ notice }}
-      </p>
-    </div>
+    <BoardReadyDialog v-if="activeBoard" v-model:open="readyOpen" :board="activeBoard" />
   </div>
 </template>
