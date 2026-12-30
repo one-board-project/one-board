@@ -1,14 +1,13 @@
 import pytest
 from django.urls import reverse
-from rest_framework.authentication import TokenAuthentication
-from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.users.models import User
 from apps.users.serializers import PrivateUserSerializer, PublicUserSerializer
-from apps.users.tokens import issue_token, revoke_token
+from apps.users.tokens import InvalidRefreshToken, issue_tokens, revoke_refresh_token
 
 pytestmark = pytest.mark.django_db
 
@@ -19,9 +18,14 @@ def user():
 
 
 @pytest.fixture
-def auth_client(user):
+def tokens(user):
+    return issue_tokens(user)
+
+
+@pytest.fixture
+def auth_client(tokens):
     client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Token {issue_token(user)}")
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
     return client
 
 
@@ -44,30 +48,107 @@ def test_me_returns_only_the_signed_in_users_details(auth_client, user):
     }
 
 
-def test_invalid_token_is_rejected():
-    response = APIClient().get(reverse("auth-me"), HTTP_AUTHORIZATION="Token not-a-real-token")
+def test_invalid_access_token_is_rejected():
+    response = APIClient().get(
+        reverse("auth-me"),
+        HTTP_AUTHORIZATION="Bearer not-a-real-token",
+    )
 
     assert response.status_code == 401
 
 
-def test_logout_revokes_the_token(auth_client, user):
-    token = Token.objects.get(user=user)
+def test_refresh_endpoint_rotates_and_blacklists_old_refresh_token(tokens):
+    client = APIClient()
 
-    response = auth_client.post(reverse("auth-logout"))
+    response = client.post(
+        reverse("auth-token-refresh"),
+        {"refresh": tokens["refresh"]},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"access", "refresh"}
+    assert body["refresh"] != tokens["refresh"]
+    assert (
+        client.get(
+            reverse("auth-me"),
+            HTTP_AUTHORIZATION=f"Bearer {body['access']}",
+        ).status_code
+        == 200
+    )
+
+    reused = client.post(
+        reverse("auth-token-refresh"),
+        {"refresh": tokens["refresh"]},
+        format="json",
+    )
+    assert reused.status_code == 401
+
+
+def test_logout_blacklists_refresh_token(auth_client, tokens):
+    response = auth_client.post(
+        reverse("auth-logout"),
+        {"refresh": tokens["refresh"]},
+        format="json",
+    )
 
     assert response.status_code == 204
-    assert not Token.objects.filter(user=user).exists()
-    response = APIClient().get(reverse("auth-me"), HTTP_AUTHORIZATION=f"Token {token.key}")
-    assert response.status_code == 401
+    reused = APIClient().post(
+        reverse("auth-token-refresh"),
+        {"refresh": tokens["refresh"]},
+        format="json",
+    )
+    assert reused.status_code == 401
 
 
-def test_issue_token_is_stable_and_revoke_token_deletes_it(user):
-    first = issue_token(user)
-    second = issue_token(user)
+def test_logout_requires_refresh_token(auth_client):
+    response = auth_client.post(reverse("auth-logout"), {}, format="json")
 
-    assert first == second
-    revoke_token(user)
-    assert not Token.objects.filter(user=user).exists()
+    assert response.status_code == 400
+    assert "refresh" in response.json()
+
+
+def test_logout_rejects_another_users_refresh_token(auth_client):
+    other = User.objects.create_user("grace@example.com", "Grace Hopper", "correct-horse-9")
+    other_tokens = issue_tokens(other)
+
+    response = auth_client.post(
+        reverse("auth-logout"),
+        {"refresh": other_tokens["refresh"]},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid or expired refresh token."}
+    assert (
+        APIClient()
+        .post(
+            reverse("auth-token-refresh"),
+            {"refresh": other_tokens["refresh"]},
+            format="json",
+        )
+        .status_code
+        == 200
+    )
+
+
+def test_logout_rejects_invalid_refresh_token(auth_client):
+    response = auth_client.post(
+        reverse("auth-logout"),
+        {"refresh": "not-a-token"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid or expired refresh token."}
+
+
+def test_revoke_refresh_token_rejects_reuse(tokens, user):
+    revoke_refresh_token(tokens["refresh"], user_id=user.id)
+
+    with pytest.raises(InvalidRefreshToken, match="Invalid or expired refresh token"):
+        revoke_refresh_token(tokens["refresh"], user_id=user.id)
 
 
 def test_public_user_serializer_never_exposes_private_fields(user):
@@ -94,6 +175,6 @@ def test_user_serializers_cannot_change_pseudonym_or_email(user):
     assert user.email == "ada@example.com"
 
 
-def test_global_auth_defaults_use_tokens_and_require_authentication():
-    assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [TokenAuthentication]
+def test_global_auth_defaults_use_jwt_and_require_authentication():
+    assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [JWTAuthentication]
     assert api_settings.DEFAULT_PERMISSION_CLASSES == [IsAuthenticated]
