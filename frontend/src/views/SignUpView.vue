@@ -12,7 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const route = useRoute()
-const { pending, error, submit } = useAuthForm()
+const { pending, error, fieldErrors, submit } = useAuthForm(['fullName', 'email', 'password'])
 const form = reactive({ fullName: '', email: '', password: '' })
 
 /** A new account sees the optional interests step (when on), then their pseudonym. */
@@ -28,12 +28,14 @@ const nextStep = () => ({ name: features.interests ? 'interests' : 'welcome', qu
     <form class="flex flex-col gap-3" @submit.prevent="submit(() => auth.signUp(form), nextStep())">
       <FormField
         v-model="form.fullName"
+        :server-error="fieldErrors.fullName"
         label="Full name"
         autocomplete="name"
         placeholder="Your full name"
       />
       <FormField
         v-model="form.email"
+        :server-error="fieldErrors.email"
         label="Email"
         type="email"
         autocomplete="email"
@@ -41,6 +43,7 @@ const nextStep = () => ({ name: features.interests ? 'interests' : 'welcome', qu
       />
       <FormField
         v-model="form.password"
+        :server-error="fieldErrors.password"
         label="Password"
         type="password"
         autocomplete="new-password"

@@ -19,8 +19,8 @@ export interface NewAccount extends Credentials {
 }
 
 /**
- * Everything the screens need from the backend. The endpoints are not defined yet,
- * so only a mock implements this for now.
+ * Everything the screens need from the backend. `api.ts` implements it, and rejects the
+ * calls that are not connected yet. The screen tests use `mock.ts`.
  */
 export interface AuthService {
   currentUser(): Promise<User | null>

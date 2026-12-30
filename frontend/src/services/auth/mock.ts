@@ -3,7 +3,7 @@ import { ApiError } from '@/services/api'
 import type { AuthService, User } from './types'
 
 /**
- * Stand-in for the backend during development. Accounts live in localStorage and
+ * Stand-in for the backend in the screen tests. Accounts live in localStorage and
  * passwords are never stored or checked.
  */
 const STORAGE_KEY = 'oneboard.mock-auth'

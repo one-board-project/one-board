@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import App from '../App.vue'
 import router from '../router'
 import { safeRedirect } from '../router/redirect'
+import { ApiError } from '../services/api'
 import { authService } from '../services/auth'
 import { useAuthStore } from '../stores/auth'
 
@@ -46,6 +47,51 @@ describe('sign in and signup', () => {
     await wrapper.get('main a').trigger('click', { button: 0 })
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/?from=link')
+  })
+
+  it('shows backend errors under the signup fields until they are edited', async () => {
+    const signUp = vi.spyOn(authService, 'signUp').mockRejectedValue(
+      new ApiError(400, 'Email problem.', {
+        email: 'Email problem.',
+        password: 'Password problem.',
+      }),
+    )
+    const wrapper = await visit('/sign-up')
+    const email = wrapper.get('input[type="email"]')
+    const password = wrapper.get('input[type="password"]')
+    const focus = vi.spyOn(email.element as HTMLInputElement, 'focus')
+    const messageFor = (input: typeof email) =>
+      wrapper.get(`[id="${input.attributes('aria-describedby')}"]`).text()
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('sign-up')
+    expect(messageFor(email)).toBe('Email problem.')
+    expect(messageFor(password)).toBe('Password problem.')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(focus).toHaveBeenCalledTimes(1)
+
+    await email.setValue('other@example.test')
+    expect(wrapper.text()).not.toContain('Email problem.')
+
+    // The same problem again must show again.
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(messageFor(email)).toBe('Email problem.')
+    signUp.mockRestore()
+  })
+
+  it('shows a signup error that belongs to no field above the button', async () => {
+    const signUp = vi
+      .spyOn(authService, 'signUp')
+      .mockRejectedValue(new ApiError(400, 'Odd problem.', { something_else: 'Odd problem.' }))
+    const wrapper = await visit('/sign-up')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('Odd problem.')
+    signUp.mockRestore()
   })
 
   it('shows why sign in failed', async () => {
