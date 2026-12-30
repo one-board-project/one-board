@@ -29,6 +29,10 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = await authService.signUp(account)
   }
 
+  async function signInWithGoogle(idToken: string) {
+    user.value = await authService.signInWithGoogle(idToken)
+  }
+
   async function signInWithProvider(provider: OAuthProvider) {
     user.value = await authService.signInWithProvider(provider)
   }
@@ -42,5 +46,14 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, load, signIn, signUp, signInWithProvider, saveInterests, signOut }
+  return {
+    user,
+    load,
+    signIn,
+    signUp,
+    signInWithGoogle,
+    signInWithProvider,
+    saveInterests,
+    signOut,
+  }
 })

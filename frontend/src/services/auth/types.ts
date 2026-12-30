@@ -7,7 +7,8 @@ export interface User {
   interests?: string[]
 }
 
-export type OAuthProvider = 'google' | 'github'
+/** Google has its own call below, because its button hands over an ID token. */
+export type OAuthProvider = 'github'
 
 export interface Credentials {
   email: string
@@ -19,13 +20,15 @@ export interface NewAccount extends Credentials {
 }
 
 /**
- * Everything the screens need from the backend. The endpoints are not defined yet,
- * so only a mock implements this for now.
+ * Everything the screens need from the backend. `api.ts` implements it, and rejects the
+ * calls that are not connected yet. The screen tests use `mock.ts`.
  */
 export interface AuthService {
   currentUser(): Promise<User | null>
   signIn(credentials: Credentials): Promise<User>
   signUp(account: NewAccount): Promise<User>
+  /** Signs in, or creates an account the first time. */
+  signInWithGoogle(idToken: string): Promise<User>
   signInWithProvider(provider: OAuthProvider): Promise<User>
   signOut(): Promise<void>
   requestPasswordReset(email: string): Promise<void>
