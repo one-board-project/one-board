@@ -1,5 +1,4 @@
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 
 from .models import SocialIdentity, User
 
@@ -42,7 +41,6 @@ def get_or_create_social_user(
                 email=normalized_email,
                 full_name=full_name[:150],
                 password=None,
-                email_verified_at=timezone.now(),
             )
 
         try:

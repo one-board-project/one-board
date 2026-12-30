@@ -50,7 +50,6 @@ def test_me_returns_only_the_signed_in_users_details(auth_client, user):
         "pseudonym": user.pseudonym,
         "full_name": "Ada Obi",
         "email": "ada@example.com",
-        "email_verified": False,
     }
 
 

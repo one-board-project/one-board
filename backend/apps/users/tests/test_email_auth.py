@@ -35,7 +35,6 @@ def test_register_creates_user_and_returns_tokens_and_private_profile():
         "pseudonym": user.pseudonym,
         "full_name": "Ada Obi",
         "email": "ada@example.com",
-        "email_verified": False,
     }
     assert "password" not in body["user"]
 
@@ -106,7 +105,6 @@ def test_login_returns_tokens_and_profile_with_case_insensitive_email():
         "pseudonym": user.pseudonym,
         "full_name": "Ada Obi",
         "email": "ada@example.com",
-        "email_verified": False,
     }
     assert "password" not in body["user"]
     assert (

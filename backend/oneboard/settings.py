@@ -151,20 +151,3 @@ SIMPLE_JWT = {
 # OAuth providers
 
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
-
-# Frontend links and one-time token lifetimes
-
-FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@oneboard.local")
-EMAIL_VERIFICATION_TTL_SECONDS = env.int("EMAIL_VERIFICATION_TTL_SECONDS", default=24 * 60 * 60)
-PASSWORD_RESET_TTL_SECONDS = env.int("PASSWORD_RESET_TTL_SECONDS", default=30 * 60)
-
-
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
-    },
-}

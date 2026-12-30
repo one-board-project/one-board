@@ -38,7 +38,6 @@ def test_google_signup_creates_user_identity_and_token(monkeypatch):
         "pseudonym": user.pseudonym,
         "full_name": "Ada Lovelace",
         "email": "ada@example.com",
-        "email_verified": True,
     }
     assert body["access"] and body["refresh"]
     assert "password" not in body["user"]
@@ -92,15 +91,6 @@ def test_google_login_links_existing_email_account(monkeypatch):
         provider=SocialIdentity.Provider.GOOGLE,
         subject="google-123",
     ).exists()
-
-
-def test_google_signup_marks_email_verified(monkeypatch):
-    profile = GoogleProfile("google-123", "ada@example.com", "Ada Lovelace")
-
-    post_google(profile, monkeypatch)
-
-    user = User.objects.get(email="ada@example.com")
-    assert user.email_verified_at is not None
 
 
 def test_google_login_rejects_invalid_token(monkeypatch):

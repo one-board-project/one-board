@@ -8,15 +8,10 @@ from .models import User
 class PrivateUserSerializer(serializers.ModelSerializer):
     """A user's own account details. Never use this for other users."""
 
-    email_verified = serializers.SerializerMethodField()
-
     class Meta:
         model = User
-        fields = ["id", "pseudonym", "full_name", "email", "email_verified"]
+        fields = ["id", "pseudonym", "full_name", "email"]
         read_only_fields = fields
-
-    def get_email_verified(self, user) -> bool:
-        return user.email_verified_at is not None
 
 
 class PublicUserSerializer(serializers.ModelSerializer):
@@ -73,24 +68,3 @@ class GoogleAuthSerializer(serializers.Serializer):
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField(max_length=4096, write_only=True)
-
-
-class EmailVerifySerializer(serializers.Serializer):
-    token = serializers.CharField(max_length=256, trim_whitespace=True)
-
-
-class PasswordForgotSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-
-    def validate_email(self, value):
-        return User.clean_email(value)
-
-
-class PasswordResetSerializer(serializers.Serializer):
-    token = serializers.CharField(max_length=256, trim_whitespace=True)
-    password = serializers.CharField(
-        max_length=128,
-        trim_whitespace=False,
-        write_only=True,
-        style={"input_type": "password"},
-    )
