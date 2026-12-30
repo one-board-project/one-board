@@ -77,9 +77,12 @@ describe('homepage', () => {
       /\/j\/[a-z0-9]{6}$/,
     )
 
-    await click('Close')
+    await click('Done')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(wrapper.text()).toContain('Your active board')
     expect(wrapper.text()).toContain('CSC401')
+    // The board page does not exist yet (#8).
+    expect(button('Open board')).toBeNull()
     expect(wrapper.text()).not.toContain('Join a study board')
     expect(button('Create a study board')).toBeNull()
   })

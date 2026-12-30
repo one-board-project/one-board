@@ -7,7 +7,6 @@ import CopyButton from './CopyButton.vue'
 import HomeDialog from './HomeDialog.vue'
 
 defineProps<{ board: ActiveBoard }>()
-defineEmits<{ openBoard: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 </script>
 
@@ -26,6 +25,6 @@ const open = defineModel<boolean>('open', { required: true })
       />
       <CopyButton :text="board.link" label="Copy" />
     </div>
-    <PrimaryButton type="button" @click="$emit('openBoard')">Open board</PrimaryButton>
+    <PrimaryButton type="button" @click="open = false">Done</PrimaryButton>
   </HomeDialog>
 </template>

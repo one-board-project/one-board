@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import PrimaryButton from '@/components/auth/PrimaryButton.vue'
 import type { ActiveBoard } from '@/services/boards'
 
 import CopyButton from './CopyButton.vue'
 import HomeCard from './HomeCard.vue'
 
 defineProps<{ board: ActiveBoard }>()
-defineEmits<{ open: [] }>()
 </script>
 
 <template>
@@ -16,10 +14,7 @@ defineEmits<{ open: [] }>()
     <p class="mb-4.5 text-muted-foreground">
       {{ board.peopleCount === 1 ? 'Only you so far' : `${board.peopleCount} people have joined` }}
     </p>
-    <div class="flex gap-2">
-      <PrimaryButton type="button" class="flex-1" @click="$emit('open')">Open board</PrimaryButton>
-      <!-- Sprint 2: the Leave button goes here. -->
-      <CopyButton :text="board.link" label="Copy link" />
-    </div>
+    <!-- Sprint 2: the Open board (#8) and Leave (#40) buttons go here. -->
+    <CopyButton :text="board.link" label="Copy link" />
   </HomeCard>
 </template>
