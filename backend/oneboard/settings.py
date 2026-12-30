@@ -151,15 +151,3 @@ SIMPLE_JWT = {
 # OAuth providers
 
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
-GITHUB_CLIENT_ID = env("GITHUB_CLIENT_ID", default="")
-GITHUB_CLIENT_SECRET = env("GITHUB_CLIENT_SECRET", default="")
-
-
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
-    },
-}

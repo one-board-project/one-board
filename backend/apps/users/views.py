@@ -1,16 +1,15 @@
-from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import IntegrityError, transaction
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import SocialIdentity, User
-from .providers.github import GitHubOAuthError, fetch_github_profile
 from .providers.google import GoogleOAuthError, GoogleOAuthNotConfigured, verify_google_id_token
 from .serializers import (
-    GitHubAuthSerializer,
     GoogleAuthSerializer,
     LoginSerializer,
     LogoutSerializer,
@@ -18,15 +17,16 @@ from .serializers import (
     RegisterSerializer,
 )
 from .social_auth import SocialAccountInactive, SocialAuthError, get_or_create_social_user
-from .tokens import InvalidRefreshToken, issue_tokens, revoke_refresh_token
 
 INVALID_CREDENTIALS = "Email or password is incorrect."
 
 
 def _auth_response(user, status_code=status.HTTP_200_OK):
+    refresh = RefreshToken.for_user(user)
     return Response(
         {
-            **issue_tokens(user),
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
             "user": PrivateUserSerializer(user).data,
         },
         status=status_code,
@@ -42,17 +42,22 @@ def me(request):
 def logout(request):
     serializer = LogoutSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    invalid = Response(
+        {"detail": "Invalid or expired refresh token."},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
     try:
-        revoke_refresh_token(
-            serializer.validated_data["refresh"],
-            user_id=request.user.id,
-        )
-    except InvalidRefreshToken as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        refresh = RefreshToken(serializer.validated_data["refresh"])
+    except TokenError:
+        return invalid
+    if str(refresh.get("user_id")) != str(request.user.id):
+        return invalid
+    refresh.blacklist()
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def register(request):
     serializer = RegisterSerializer(data=request.data)
@@ -80,6 +85,7 @@ def register(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def login(request):
     serializer = LoginSerializer(data=request.data)
@@ -92,6 +98,7 @@ def login(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def google_auth(request):
     serializer = GoogleAuthSerializer(data=request.data)
@@ -109,44 +116,6 @@ def google_auth(request):
     try:
         user = get_or_create_social_user(
             provider=SocialIdentity.Provider.GOOGLE,
-            subject=profile.subject,
-            email=profile.email,
-            full_name=profile.full_name,
-        )
-    except SocialAccountInactive as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
-    except SocialAuthError as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-
-    return _auth_response(user)
-
-
-def _github_configured() -> bool:
-    client_id = str(getattr(settings, "GITHUB_CLIENT_ID", "") or "").strip()
-    client_secret = str(getattr(settings, "GITHUB_CLIENT_SECRET", "") or "").strip()
-    return bool(client_id and client_secret)
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def github_auth(request):
-    serializer = GitHubAuthSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    if not _github_configured():
-        return Response(
-            {"detail": "GitHub sign-in is not configured."},
-            status=status.HTTP_503_SERVICE_UNAVAILABLE,
-        )
-
-    data = serializer.validated_data
-    try:
-        profile = fetch_github_profile(data["code"], data["redirect_uri"])
-    except GitHubOAuthError as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
-
-    try:
-        user = get_or_create_social_user(
-            provider=SocialIdentity.Provider.GITHUB,
             subject=profile.subject,
             email=profile.email,
             full_name=profile.full_name,

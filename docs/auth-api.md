@@ -7,7 +7,7 @@ Authorization: Bearer <access>
 ```
 
 Authentication uses JWT access/refresh tokens via `djangorestframework-simplejwt`.
-Register, login, Google, and GitHub auth return:
+Register, login, and Google auth return:
 
 ```json
 {
@@ -19,8 +19,6 @@ Register, login, Google, and GitHub auth return:
 
 Access tokens expire after **15 minutes** and refresh tokens after **7 days**.
 Refresh tokens rotate on use; the old refresh token is blacklisted after rotation.
-Keep token creation/revocation behind `apps.users.tokens` so views do not depend
-on JWT internals.
 
 ## User object
 
@@ -105,27 +103,6 @@ The backend verifies the token's signature, issuer, expiry, and audience against
 - `409`: verified email already linked to a different Google identity
 - `503`: Google OAuth is not configured
 
-### `POST /api/auth/github/` — public
-
-Request:
-
-```json
-{
-  "code": "<GitHub OAuth code>",
-  "redirect_uri": "https://app.example/auth/github/callback"
-}
-```
-
-The backend exchanges the code using `GITHUB_CLIENT_ID` and
-`GITHUB_CLIENT_SECRET`, fetches the GitHub user and emails, and requires a
-verified primary email.
-
-- `200`: `{ "access": "...", "refresh": "...", "user": { ... } }`
-- `400`: missing/invalid request field
-- `401`: provider exchange failure, missing verified primary email, or inactive account
-- `409`: verified email already linked to a different GitHub identity
-- `503`: GitHub OAuth is not configured
-
 ### `POST /api/auth/token/refresh/` — public
 
 Request:
@@ -186,9 +163,12 @@ provider.
 
 ```dotenv
 GOOGLE_CLIENT_ID=
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
 ```
+
+## Operations
+
+- Periodically run SimpleJWT's `python manage.py flushexpiredtokens` (for example
+  daily via cron) to remove expired outstanding/blacklisted JWT tokens.
 
 ## Scope notes
 
