@@ -2,9 +2,20 @@ from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import IntegrityError, transaction
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+    throttle_classes,
+    throttle_scope,
+)
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import SocialIdentity, User
 from .providers.github import GitHubOAuthError, fetch_github_profile
@@ -15,18 +26,20 @@ from .serializers import (
     LoginSerializer,
     LogoutSerializer,
     PrivateUserSerializer,
+    RefreshSerializer,
     RegisterSerializer,
 )
 from .social_auth import SocialAccountInactive, SocialAuthError, get_or_create_social_user
-from .tokens import InvalidRefreshToken, issue_tokens, revoke_refresh_token
 
 INVALID_CREDENTIALS = "Email or password is incorrect."
 
 
 def _auth_response(user, status_code=status.HTTP_200_OK):
+    refresh = RefreshToken.for_user(user)
     return Response(
         {
-            **issue_tokens(user),
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
             "user": PrivateUserSerializer(user).data,
         },
         status=status_code,
@@ -39,21 +52,71 @@ def me(request):
 
 
 @api_view(["POST"])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("logout")
 def logout(request):
     serializer = LogoutSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    invalid = Response(
+        {"detail": "Invalid or expired refresh token."},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
     try:
-        revoke_refresh_token(
-            serializer.validated_data["refresh"],
-            user_id=request.user.id,
-        )
-    except InvalidRefreshToken as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        refresh = RefreshToken(serializer.validated_data["refresh"])
+    except TokenError:
+        return invalid
+    if str(refresh.get("user_id")) != str(request.user.id):
+        return invalid
+    refresh.blacklist()
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("refresh")
+def token_refresh(request):
+    serializer = RefreshSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    invalid = Response(
+        {"detail": "Invalid or expired refresh token."},
+        status=status.HTTP_401_UNAUTHORIZED,
+    )
+    try:
+        refresh = RefreshToken(serializer.validated_data["refresh"])
+    except TokenError:
+        return invalid
+
+    jti = refresh.get(api_settings.JTI_CLAIM)
+    user_id = refresh.get(api_settings.USER_ID_CLAIM)
+    # Lock the outstanding token row so two concurrent refreshes with the same
+    # token cannot both succeed before the old token is blacklisted.
+    with transaction.atomic():
+        outstanding = OutstandingToken.objects.select_for_update().filter(jti=jti).first()
+        if outstanding is not None and BlacklistedToken.objects.filter(token=outstanding).exists():
+            return invalid
+        try:
+            user = User.objects.get(pk=user_id)
+        except (User.DoesNotExist, ValueError, TypeError):
+            return invalid
+        if not user.is_active:
+            return invalid
+
+        refresh.blacklist()
+        refresh.set_jti()
+        refresh.set_exp()
+        refresh.set_iat()
+        refresh.outstand()
+
+    return Response({"access": str(refresh.access_token), "refresh": str(refresh)})
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("register")
 def register(request):
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -80,7 +143,10 @@ def register(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("login")
 def login(request):
     serializer = LoginSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -92,7 +158,10 @@ def login(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("oauth")
 def google_auth(request):
     serializer = GoogleAuthSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -128,7 +197,10 @@ def _github_configured() -> bool:
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("oauth")
 def github_auth(request):
     serializer = GitHubAuthSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -139,6 +211,13 @@ def github_auth(request):
         )
 
     data = serializer.validated_data
+    allowed_redirect = str(getattr(settings, "GITHUB_REDIRECT_URI", "") or "").strip()
+    if allowed_redirect and data["redirect_uri"] != allowed_redirect:
+        return Response(
+            {"redirect_uri": ["This redirect URI is not allowed."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     try:
         profile = fetch_github_profile(data["code"], data["redirect_uri"])
     except GitHubOAuthError as exc:

@@ -46,6 +46,7 @@ def test_github_signup_creates_user_identity_and_token(monkeypatch):
         "pseudonym": user.pseudonym,
         "full_name": "Ada Lovelace",
         "email": "ada@example.com",
+        "email_verified": True,
     }
     assert body["access"] and body["refresh"]
     assert "password" not in body["user"]
@@ -95,7 +96,8 @@ def test_github_login_links_existing_email_account(monkeypatch):
     assert User.objects.count() == 1
     user.refresh_from_db()
     assert user.pseudonym == original_pseudonym
-    assert user.check_password("correct-horse-9")
+    assert not user.has_usable_password()
+    assert user.email_verified_at is not None
     assert SocialIdentity.objects.filter(
         user=user,
         provider=SocialIdentity.Provider.GITHUB,

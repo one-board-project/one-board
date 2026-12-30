@@ -8,10 +8,15 @@ from .models import User
 class PrivateUserSerializer(serializers.ModelSerializer):
     """A user's own account details. Never use this for other users."""
 
+    email_verified = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ["id", "pseudonym", "full_name", "email"]
+        fields = ["id", "pseudonym", "full_name", "email", "email_verified"]
         read_only_fields = fields
+
+    def get_email_verified(self, user) -> bool:
+        return user.email_verified_at is not None
 
 
 class PublicUserSerializer(serializers.ModelSerializer):
@@ -69,6 +74,10 @@ class GoogleAuthSerializer(serializers.Serializer):
 class GitHubAuthSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=255, trim_whitespace=True)
     redirect_uri = serializers.URLField(max_length=500)
+
+
+class RefreshSerializer(serializers.Serializer):
+    refresh = serializers.CharField(max_length=4096, write_only=True)
 
 
 class LogoutSerializer(serializers.Serializer):

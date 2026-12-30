@@ -4,10 +4,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.users.models import User
 from apps.users.serializers import PrivateUserSerializer, PublicUserSerializer
-from apps.users.tokens import InvalidRefreshToken, issue_tokens, revoke_refresh_token
 
 pytestmark = pytest.mark.django_db
 
@@ -15,6 +15,11 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def user():
     return User.objects.create_user("ada@example.com", "Ada Obi", "correct-horse-9")
+
+
+def issue_tokens(user):
+    refresh = RefreshToken.for_user(user)
+    return {"access": str(refresh.access_token), "refresh": str(refresh)}
 
 
 @pytest.fixture
@@ -45,6 +50,7 @@ def test_me_returns_only_the_signed_in_users_details(auth_client, user):
         "pseudonym": user.pseudonym,
         "full_name": "Ada Obi",
         "email": "ada@example.com",
+        "email_verified": False,
     }
 
 
@@ -144,11 +150,21 @@ def test_logout_rejects_invalid_refresh_token(auth_client):
     assert response.json() == {"detail": "Invalid or expired refresh token."}
 
 
-def test_revoke_refresh_token_rejects_reuse(tokens, user):
-    revoke_refresh_token(tokens["refresh"], user_id=user.id)
+def test_logout_rejects_reusing_a_revoked_refresh_token(auth_client, tokens):
+    first = auth_client.post(
+        reverse("auth-logout"),
+        {"refresh": tokens["refresh"]},
+        format="json",
+    )
+    second = auth_client.post(
+        reverse("auth-logout"),
+        {"refresh": tokens["refresh"]},
+        format="json",
+    )
 
-    with pytest.raises(InvalidRefreshToken, match="Invalid or expired refresh token"):
-        revoke_refresh_token(tokens["refresh"], user_id=user.id)
+    assert first.status_code == 204
+    assert second.status_code == 400
+    assert second.json() == {"detail": "Invalid or expired refresh token."}
 
 
 def test_public_user_serializer_never_exposes_private_fields(user):
