@@ -2,6 +2,8 @@ import hashlib
 
 from django.conf import settings
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import status
 from rest_framework.decorators import (
@@ -19,14 +21,28 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import SocialIdentity, User
+from .emails import (
+    send_password_changed_email,
+    send_password_reset_email,
+    send_verification_email,
+)
+from .models import OneTimeToken, SocialIdentity, User
+from .one_time_tokens import (
+    find_valid_token,
+    issue_one_time_token,
+    reset_password_with_token,
+    verify_email_with_token,
+)
 from .providers.github import GitHubOAuthError, fetch_github_profile
 from .providers.google import GoogleOAuthError, GoogleOAuthNotConfigured, verify_google_id_token
 from .serializers import (
+    EmailVerifySerializer,
     GitHubAuthSerializer,
     GoogleAuthSerializer,
     LoginSerializer,
     LogoutSerializer,
+    PasswordForgotSerializer,
+    PasswordResetSerializer,
     PrivateUserSerializer,
     RefreshSerializer,
     RegisterSerializer,
@@ -36,14 +52,14 @@ from .social_auth import SocialAccountInactive, SocialAuthError, get_or_create_s
 INVALID_CREDENTIALS = "Email or password is incorrect."
 
 
-class LoginEmailRateThrottle(SimpleRateThrottle):
-    """Limit failed-prone login attempts per email address and client IP.
+class EmailIPRateThrottle(SimpleRateThrottle):
+    """Throttle by normalized email address plus client IP.
 
-    Keying on both keeps brute-force protection for one account while avoiding
+    Keying on both keeps per-account brute-force protection while avoiding
     blocking every student sharing a single campus NAT address.
     """
 
-    scope = "login_email"
+    scope = None
 
     def get_cache_key(self, request, view):
         data = request.data
@@ -53,6 +69,19 @@ class LoginEmailRateThrottle(SimpleRateThrottle):
         ident = self.get_ident(request)
         digest = hashlib.sha256(f"{User.clean_email(email)}:{ident}".encode()).hexdigest()
         return self.cache_format % {"scope": self.scope, "ident": digest}
+
+
+class LoginEmailRateThrottle(EmailIPRateThrottle):
+    scope = "login_email"
+
+
+class PasswordForgotEmailRateThrottle(EmailIPRateThrottle):
+    scope = "password_forgot_email"
+
+
+def _issue_email_verification(user: User) -> None:
+    raw_token = issue_one_time_token(user, OneTimeToken.Purpose.VERIFY_EMAIL)
+    send_verification_email(user, raw_token)
 
 
 def _auth_response(user, status_code=status.HTTP_200_OK):
@@ -160,7 +189,86 @@ def register(request):
             {"email": ["An account with this email already exists."]},
             status=status.HTTP_409_CONFLICT,
         )
+    _issue_email_verification(user)
     return _auth_response(user, status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("email_verify")
+def verify_email(request):
+    serializer = EmailVerifySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    if verify_email_with_token(serializer.validated_data["token"]) is None:
+        return Response(
+            {"detail": "Invalid or expired verification token."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("email_resend")
+def resend_verification_email(request):
+    if request.user.email_verified_at is None:
+        _issue_email_verification(request.user)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+FORGOT_PASSWORD_RESPONSE = (
+    "If an account exists for that email, a password reset link has been sent."
+)
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle, PasswordForgotEmailRateThrottle])
+@throttle_scope("password_forgot")
+def password_forgot(request):
+    serializer = PasswordForgotSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user = User.objects.filter(
+        email=serializer.validated_data["email"],
+        is_active=True,
+    ).first()
+    if user is not None:
+        raw_token = issue_one_time_token(user, OneTimeToken.Purpose.RESET_PASSWORD)
+        send_password_reset_email(user, raw_token)
+    return Response({"detail": FORGOT_PASSWORD_RESPONSE})
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope("password_reset")
+def password_reset(request):
+    serializer = PasswordResetSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    token = find_valid_token(data["token"], OneTimeToken.Purpose.RESET_PASSWORD)
+    if token is None:
+        return Response(
+            {"detail": "Invalid or expired password reset token."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        validate_password(data["password"], user=token.user)
+    except DjangoValidationError as exc:
+        return Response({"password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+    user = reset_password_with_token(data["token"], data["password"])
+    if user is None:
+        return Response(
+            {"detail": "Invalid or expired password reset token."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    send_password_changed_email(user)
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["POST"])

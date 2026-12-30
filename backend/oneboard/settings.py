@@ -152,6 +152,11 @@ REST_FRAMEWORK = {
         "oauth": env("THROTTLE_OAUTH", default="10/min"),
         "refresh": env("THROTTLE_REFRESH", default="30/min"),
         "logout": env("THROTTLE_LOGOUT", default="30/min"),
+        "email_verify": env("THROTTLE_EMAIL_VERIFY", default="30/min"),
+        "email_resend": env("THROTTLE_EMAIL_RESEND", default="3/hour"),
+        "password_forgot": env("THROTTLE_PASSWORD_FORGOT", default="30/min"),
+        "password_forgot_email": env("THROTTLE_PASSWORD_FORGOT_EMAIL", default="5/min"),
+        "password_reset": env("THROTTLE_PASSWORD_RESET", default="30/min"),
     },
 }
 
@@ -170,6 +175,13 @@ GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
 GITHUB_CLIENT_ID = env("GITHUB_CLIENT_ID", default="")
 GITHUB_CLIENT_SECRET = env("GITHUB_CLIENT_SECRET", default="")
 GITHUB_REDIRECT_URI = env("GITHUB_REDIRECT_URI", default="")
+
+# Frontend links and one-time token lifetimes
+
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@oneboard.local")
+EMAIL_VERIFICATION_TTL_SECONDS = env.int("EMAIL_VERIFICATION_TTL_SECONDS", default=24 * 60 * 60)
+PASSWORD_RESET_TTL_SECONDS = env.int("PASSWORD_RESET_TTL_SECONDS", default=30 * 60)
 
 
 # Email

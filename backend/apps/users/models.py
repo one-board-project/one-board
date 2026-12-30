@@ -107,3 +107,30 @@ class SocialIdentity(models.Model):
 
     def __str__(self):
         return f"{self.provider}:{self.subject}"
+
+
+class OneTimeToken(models.Model):
+    """Single-use, expiring credential for email verification or password reset."""
+
+    class Purpose(models.TextChoices):
+        VERIFY_EMAIL = "verify_email", "Verify email"
+        RESET_PASSWORD = "reset_password", "Reset password"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="one_time_tokens",
+    )
+    purpose = models.CharField(max_length=32, choices=Purpose.choices)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "purpose"]),
+        ]
+
+    def __str__(self):
+        return f"{self.purpose}:{self.user_id}"

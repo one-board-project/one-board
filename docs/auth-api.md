@@ -1,4 +1,4 @@
-# Authentication API (PB-01 / FR-01.1–FR-01.4)
+# Authentication API (PB-01 / FR-01.1–FR-01.4, plus FR-01.5–FR-01.6)
 
 All endpoints are under `/api/auth/`. Authenticated requests send:
 
@@ -34,8 +34,8 @@ The authenticated user's own object (returned by auth endpoints and `/me/`):
 }
 ```
 
-`email_verified` is `true` once the address has been verified by a social provider
-(password accounts remain `false` until email verification is implemented).
+`email_verified` is `true` once the address has been verified by a social
+provider, by the email verification flow, or by a successful password reset.
 
 `full_name` and `email` are private to the signed-in user. Anything shown to
 peers must use only:
@@ -67,6 +67,10 @@ Request:
 - `400`: field validation errors (including weak password)
 - `409`: `{ "email": ["An account with this email already exists."] }`
 - `429`: rate limit exceeded
+
+A one-time email verification link is sent to the address (valid 24 hours by
+default). Registration still returns tokens and logs the user in with
+`email_verified: false`.
 
 Passwords are validated with Django's configured validators and hashed; emails
 are trimmed and lowercased.
@@ -150,6 +154,79 @@ Request:
   refresh token
 - `429`: rate limit exceeded
 
+### `POST /api/auth/email/verify/` — public
+
+Request:
+
+```json
+{
+  "token": "<token from the verification email>"
+}
+```
+
+- `204`: email marked verified and the token consumed
+- `400`: missing, invalid, expired, wrong-purpose, or already-used token
+- `429`: rate limit exceeded
+
+Tokens are single-use, stored only as SHA-256 hashes, and expire after
+`EMAIL_VERIFICATION_TTL_SECONDS` (default 24 hours). Email links point to the
+frontend (`FRONTEND_URL/auth/verify-email?token=...`); the frontend submits the
+token via POST so email scanners prefetching the link cannot consume it.
+
+### `POST /api/auth/email/resend/` — authenticated
+
+Sends a fresh verification email and invalidates any previous unused
+verification token. Returns `204` even if the address is already verified (no
+email is sent in that case).
+
+- `401`: missing/invalid access token
+- `429`: rate limit exceeded (default 3/hour per user)
+
+### `POST /api/auth/password/forgot/` — public
+
+Request:
+
+```json
+{
+  "email": "ada@example.com"
+}
+```
+
+Always returns `200` with:
+
+```json
+{
+  "detail": "If an account exists for that email, a password reset link has been sent."
+}
+```
+
+Unknown and inactive accounts receive the same response and no email. Active
+accounts receive a single-use reset link (`FRONTEND_URL/auth/reset-password?token=...`)
+valid for `PASSWORD_RESET_TTL_SECONDS` (default 30 minutes).
+
+- `400`: invalid email format
+- `429`: rate limit exceeded (default 30/minute per IP and 5/minute per email+IP)
+
+### `POST /api/auth/password/reset/` — public
+
+Request:
+
+```json
+{
+  "token": "<token from the reset email>",
+  "password": "new-correct-horse-9"
+}
+```
+
+- `204`: password updated, token consumed, other unused tokens cleared, all
+  outstanding refresh tokens blacklisted, and `email_verified_at` set if it was
+  null. A notification email is sent to the account owner.
+- `400`: missing fields, weak password, or invalid/expired/wrong-purpose/used token
+  (weak-password errors do not consume the token)
+- `429`: rate limit exceeded
+
+Access tokens issued before the reset remain valid until their 15-minute expiry.
+
 ### `GET /api/auth/me/` — authenticated
 
 Returns `200` with the signed-in user's private object. Missing/invalid access
@@ -201,6 +278,9 @@ provider.
 - Use `PublicUserSerializer` for any user data exposed to peers.
 - Never include `full_name`, `email`, password hashes, or provider tokens in
   peer-facing responses.
+- Verification and reset tokens are 256-bit random values stored only as SHA-256
+  hashes, single-use, purpose-bound, and expiring. Links are built from
+  `FRONTEND_URL`, never from the request `Host` header.
 
 ## Environment variables
 
@@ -218,6 +298,16 @@ THROTTLE_REGISTER=10/min
 THROTTLE_OAUTH=10/min
 THROTTLE_REFRESH=30/min
 THROTTLE_LOGOUT=30/min
+THROTTLE_EMAIL_VERIFY=30/min
+THROTTLE_EMAIL_RESEND=3/hour
+THROTTLE_PASSWORD_FORGOT=30/min
+THROTTLE_PASSWORD_FORGOT_EMAIL=5/min
+THROTTLE_PASSWORD_RESET=30/min
+# Email links and one-time token lifetimes (seconds).
+FRONTEND_URL=http://localhost:5173
+DEFAULT_FROM_EMAIL=no-reply@oneboard.local
+EMAIL_VERIFICATION_TTL_SECONDS=86400
+PASSWORD_RESET_TTL_SECONDS=1800
 ```
 
 ## Abuse protection and operations
@@ -234,6 +324,6 @@ THROTTLE_LOGOUT=30/min
 
 ## Scope notes
 
-`FR-01.5–FR-01.7` (email verification tick, password reset, interests onboarding)
-are separate backlog issues (#42 and #43) and are intentionally not implemented
-here.
+Email verification and password reset (FR-01.5–FR-01.6) are implemented here.
+Interests onboarding (FR-01.7) remains separate backlog work and is not
+implemented.
