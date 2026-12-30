@@ -85,7 +85,7 @@ Request:
 - `200`: `{ "access": "...", "refresh": "...", "user": { ... } }`
 - `400`: missing/invalid field format
 - `401`: `{ "detail": "Email or password is incorrect." }`
-- `429`: rate limit exceeded (default 5 requests/minute per IP)
+- `429`: rate limit exceeded (default 30/minute per IP and 5/minute per email+IP)
 
 Wrong passwords, unknown emails, and inactive accounts receive the same `401`
 response to avoid account enumeration.
@@ -130,7 +130,7 @@ verified primary email.
 - `401`: provider exchange failure, missing verified primary email, or inactive account
 - `409`: verified email already linked to a different GitHub identity
 - `429`: rate limit exceeded
-- `503`: GitHub OAuth is not configured
+- `503`: GitHub OAuth is not configured (including missing `GITHUB_REDIRECT_URI`)
 
 ### `POST /api/auth/token/refresh/` — public
 
@@ -209,34 +209,28 @@ GOOGLE_CLIENT_ID=
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GITHUB_REDIRECT_URI=http://localhost:5173/auth/github/callback
+# Trusted reverse-proxy hop count (0 if Django is exposed directly).
+NUM_PROXIES=1
 # Optional throttle overrides (DRF parse_rate format).
-THROTTLE_LOGIN=5/min
+THROTTLE_LOGIN=30/min
+THROTTLE_LOGIN_EMAIL=5/min
 THROTTLE_REGISTER=10/min
 THROTTLE_OAUTH=10/min
 THROTTLE_REFRESH=30/min
 THROTTLE_LOGOUT=30/min
-# Production email and security settings (used when DEBUG=False).
-EMAIL_HOST=localhost
-EMAIL_PORT=587
-EMAIL_HOST_USER=
-EMAIL_HOST_PASSWORD=
-EMAIL_USE_TLS=True
-CSRF_TRUSTED_ORIGINS=https://app.example.com
-SECURE_SSL_REDIRECT=True
-SECURE_HSTS_SECONDS=31536000
 ```
 
 ## Abuse protection and operations
 
-- Auth endpoints are throttled per IP (see rates above); exceeded limits return
-  `429`. Configure a shared cache backend in production so limits apply across
-  workers.
+- Auth endpoints are throttled per IP, and login also per `(email, IP)` pair
+  (see rates above); exceeded limits return `429`. Configure a shared cache
+  backend in production so limits apply across workers, and set `NUM_PROXIES`
+  to match the host's trusted proxy chain so `X-Forwarded-For` cannot be spoofed
+  to bypass limits.
 - Public endpoints disable JWT authentication, so a stale `Authorization` header
   does not block login, register, OAuth, or refresh.
 - Periodically run `python manage.py flushexpiredtokens` (for example daily via
   cron) to remove expired outstanding/blacklisted refresh tokens.
-- With `DEBUG=False`, HTTPS redirect, HSTS, secure cookies, SMTP email, and
-  `CSRF_TRUSTED_ORIGINS` are enabled/required.
 
 ## Scope notes
 

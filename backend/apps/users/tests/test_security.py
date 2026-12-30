@@ -16,6 +16,7 @@ PASSWORD = "correct-horse-9"
 GITHUB_SETTINGS = {
     "GITHUB_CLIENT_ID": "test-github-client-id",
     "GITHUB_CLIENT_SECRET": "test-github-client-secret",
+    "GITHUB_REDIRECT_URI": "http://localhost:5173/auth/github/callback",
 }
 
 
@@ -212,7 +213,7 @@ def test_database_rejects_case_insensitive_duplicate_email():
             User.objects.filter(pk=other.pk).update(email="ADA@EXAMPLE.COM")
 
 
-@override_settings(**GITHUB_SETTINGS, GITHUB_REDIRECT_URI="http://localhost:5173/callback")
+@override_settings(**GITHUB_SETTINGS)
 def test_github_rejects_redirect_uri_not_in_allowlist(monkeypatch):
     def fail_if_called(code, redirect_uri):
         raise AssertionError("Provider should not be called for a disallowed redirect URI")
@@ -227,3 +228,39 @@ def test_github_rejects_redirect_uri_not_in_allowlist(monkeypatch):
 
     assert response.status_code == 400
     assert "redirect_uri" in response.json()
+
+
+def test_login_rate_limit_cannot_be_bypassed_with_spoofed_forwarded_for():
+    User.objects.create_user("ada@example.com", "Ada", PASSWORD)
+    client = APIClient()
+    payload = {"email": "ada@example.com", "password": "wrong-password-1"}
+
+    for index in range(5):
+        response = client.post(
+            reverse("auth-login"),
+            payload,
+            format="json",
+            HTTP_X_FORWARDED_FOR=f"10.0.0.{index}, 127.0.0.1",
+        )
+        assert response.status_code == 401
+
+    blocked = client.post(
+        reverse("auth-login"),
+        payload,
+        format="json",
+        HTTP_X_FORWARDED_FOR="10.0.0.99, 127.0.0.1",
+    )
+
+    assert blocked.status_code == 429
+
+
+def test_login_limit_does_not_block_different_emails_on_shared_ip():
+    client = APIClient()
+
+    for index in range(6):
+        response = client.post(
+            reverse("auth-login"),
+            {"email": f"student{index}@example.com", "password": "wrong-password-1"},
+            format="json",
+        )
+        assert response.status_code == 401

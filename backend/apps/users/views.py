@@ -1,3 +1,5 @@
+import hashlib
+
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import IntegrityError, transaction
@@ -11,7 +13,7 @@ from rest_framework.decorators import (
 )
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -32,6 +34,25 @@ from .serializers import (
 from .social_auth import SocialAccountInactive, SocialAuthError, get_or_create_social_user
 
 INVALID_CREDENTIALS = "Email or password is incorrect."
+
+
+class LoginEmailRateThrottle(SimpleRateThrottle):
+    """Limit failed-prone login attempts per email address and client IP.
+
+    Keying on both keeps brute-force protection for one account while avoiding
+    blocking every student sharing a single campus NAT address.
+    """
+
+    scope = "login_email"
+
+    def get_cache_key(self, request, view):
+        data = request.data
+        email = data.get("email") if hasattr(data, "get") else None
+        if not isinstance(email, str) or not email.strip():
+            return None
+        ident = self.get_ident(request)
+        digest = hashlib.sha256(f"{User.clean_email(email)}:{ident}".encode()).hexdigest()
+        return self.cache_format % {"scope": self.scope, "ident": digest}
 
 
 def _auth_response(user, status_code=status.HTTP_200_OK):
@@ -145,7 +166,7 @@ def register(request):
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
-@throttle_classes([ScopedRateThrottle])
+@throttle_classes([ScopedRateThrottle, LoginEmailRateThrottle])
 @throttle_scope("login")
 def login(request):
     serializer = LoginSerializer(data=request.data)
@@ -193,7 +214,8 @@ def google_auth(request):
 def _github_configured() -> bool:
     client_id = str(getattr(settings, "GITHUB_CLIENT_ID", "") or "").strip()
     client_secret = str(getattr(settings, "GITHUB_CLIENT_SECRET", "") or "").strip()
-    return bool(client_id and client_secret)
+    redirect_uri = str(getattr(settings, "GITHUB_REDIRECT_URI", "") or "").strip()
+    return bool(client_id and client_secret and redirect_uri)
 
 
 @api_view(["POST"])
@@ -212,7 +234,7 @@ def github_auth(request):
 
     data = serializer.validated_data
     allowed_redirect = str(getattr(settings, "GITHUB_REDIRECT_URI", "") or "").strip()
-    if allowed_redirect and data["redirect_uri"] != allowed_redirect:
+    if data["redirect_uri"] != allowed_redirect:
         return Response(
             {"redirect_uri": ["This redirect URI is not allowed."]},
             status=status.HTTP_400_BAD_REQUEST,

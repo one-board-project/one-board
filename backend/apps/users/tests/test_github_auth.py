@@ -13,6 +13,7 @@ REDIRECT_URI = "http://localhost:5173/auth/github/callback"
 GITHUB_SETTINGS = {
     "GITHUB_CLIENT_ID": "test-github-client-id",
     "GITHUB_CLIENT_SECRET": "test-github-client-secret",
+    "GITHUB_REDIRECT_URI": REDIRECT_URI,
 }
 
 
@@ -206,3 +207,24 @@ def test_github_login_rejects_conflicting_github_identity(monkeypatch):
     }
     assert SocialIdentity.objects.count() == 1
     assert not OutstandingToken.objects.exists()
+
+
+@override_settings(
+    GITHUB_CLIENT_ID="test-github-client-id",
+    GITHUB_CLIENT_SECRET="test-github-client-secret",
+    GITHUB_REDIRECT_URI="",
+)
+def test_github_login_returns_503_when_redirect_uri_not_configured(monkeypatch):
+    def fail_if_called(code, redirect_uri):
+        raise AssertionError("Provider should not be called without a redirect allowlist")
+
+    monkeypatch.setattr("apps.users.views.fetch_github_profile", fail_if_called)
+
+    response = APIClient().post(
+        reverse("auth-github"),
+        {"code": "oauth-code", "redirect_uri": REDIRECT_URI},
+        format="json",
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "GitHub sign-in is not configured."}
