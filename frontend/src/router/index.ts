@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { features } from '@/config/features'
 import { useAuthStore } from '@/stores/auth'
 import HomeView from '@/views/HomeView.vue'
+import PastBoardView from '@/views/PastBoardView.vue'
 import SignInView from '@/views/SignInView.vue'
 import SignUpView from '@/views/SignUpView.vue'
 import WelcomeView from '@/views/WelcomeView.vue'
@@ -18,6 +19,13 @@ declare module 'vue-router' {
 
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: HomeView, meta: { requiresAuth: true } },
+  {
+    path: '/past-boards/:id',
+    name: 'past-board',
+    component: PastBoardView,
+    props: true,
+    meta: { requiresAuth: true },
+  },
   { path: '/sign-in', name: 'sign-in', component: SignInView, meta: { guestOnly: true } },
   { path: '/sign-up', name: 'sign-up', component: SignUpView, meta: { guestOnly: true } },
   {
