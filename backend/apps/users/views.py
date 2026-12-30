@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import IntegrityError, transaction
 from rest_framework import status
@@ -6,8 +7,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .models import SocialIdentity, User
+from .providers.github import GitHubOAuthError, fetch_github_profile
 from .providers.google import GoogleOAuthError, GoogleOAuthNotConfigured, verify_google_id_token
 from .serializers import (
+    GitHubAuthSerializer,
     GoogleAuthSerializer,
     LoginSerializer,
     PrivateUserSerializer,
@@ -97,6 +100,44 @@ def google_auth(request):
     try:
         user = get_or_create_social_user(
             provider=SocialIdentity.Provider.GOOGLE,
+            subject=profile.subject,
+            email=profile.email,
+            full_name=profile.full_name,
+        )
+    except SocialAccountInactive as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
+    except SocialAuthError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+
+    return _token_response(user)
+
+
+def _github_configured() -> bool:
+    client_id = str(getattr(settings, "GITHUB_CLIENT_ID", "") or "").strip()
+    client_secret = str(getattr(settings, "GITHUB_CLIENT_SECRET", "") or "").strip()
+    return bool(client_id and client_secret)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def github_auth(request):
+    serializer = GitHubAuthSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    if not _github_configured():
+        return Response(
+            {"detail": "GitHub sign-in is not configured."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    data = serializer.validated_data
+    try:
+        profile = fetch_github_profile(data["code"], data["redirect_uri"])
+    except GitHubOAuthError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
+
+    try:
+        user = get_or_create_social_user(
+            provider=SocialIdentity.Provider.GITHUB,
             subject=profile.subject,
             email=profile.email,
             full_name=profile.full_name,

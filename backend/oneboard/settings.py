@@ -142,6 +142,8 @@ REST_FRAMEWORK = {
 # OAuth providers
 
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
+GITHUB_CLIENT_ID = env("GITHUB_CLIENT_ID", default="")
+GITHUB_CLIENT_SECRET = env("GITHUB_CLIENT_SECRET", default="")
 
 
 # Email
